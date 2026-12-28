@@ -33,4 +33,5 @@ The goals are to reduce memory pressure when Magicka loads characters and items 
 - [x] Test a fresh installation, upgrade, error paths, network callbacks and restoration on isolated copies. The patched timer passed 10,000 updates. The simulated 10055 failure produced one completion and released the failed socket.
 - [x] Update the instructions, install locally and verify file hashes. The five backed-up originals match the pre-patch files, and the installer left the saves, settings and Steam API untouched.
 - [x] Include the network fix and its tests in the public source update.
-- [ ] Observe a full gameplay session past the previous crash window and check TCP port use.
+- [x] Observe one live session past the previous crash window. At 23 minutes the game was responsive, with 52 TCP ports in use and no new Windows crash report.
+- [ ] Investigate the slower accumulation of sockets in CLOSE_WAIT over longer sessions.

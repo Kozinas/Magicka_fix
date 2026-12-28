@@ -4,7 +4,7 @@ An unofficial, open-source patch for **Magicka 1.10.4.2** on **64-bit Windows**.
 
 The supported Steam build is **4143032**. The installer checks the SHA-256 hashes of all five game files it changes. It accepts the original files or an otherwise original installation with the 4 GB flag already enabled. It can also upgrade the earlier memory-only patch.
 
-**This patch is experimental.** The network changes passed offline tests with the game's SDK. Long gameplay sessions, repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
+**This patch is experimental.** The network changes passed offline tests with the game's SDK and one live session beyond the previous crash window. Longer sessions, repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
 
 ## What the patch does
 
@@ -95,7 +95,9 @@ The installer saves all five original files under `.local\backups\<id>\original`
 
 Before the network fix, four crash dumps showed Winsock error 10055 in the same GameSparks callback after roughly 20 to 22 minutes. In one live session, the number of local TCP ports held by the game rose from 22 to 1,265 in 64 seconds. Most were in `CLOSE_WAIT`.
 
-An offline test on the original SDK reproduced the timer exception at attempt 21. The patched SDK passed 10,000 consecutive timer calculations. The tests also simulated a synchronous 10055 and verified one error callback, socket cleanup and propagation of an unrelated error. No external server was contacted during these tests. They do not establish a long-term crash rate or rule out other socket leaks.
+An offline test on the original SDK reproduced the timer exception at attempt 21. The patched SDK passed 10,000 consecutive timer calculations. The tests also simulated a synchronous 10055 and verified one error callback, socket cleanup and propagation of an unrelated error. No external server was contacted during these tests.
+
+In one live session with the update, the game remained responsive for over 23 minutes without a new crash report. It held 24 TCP ports around minute 11 and 52 around minute 23. The rapid spike did not recur, but 51 sockets were still in `CLOSE_WAIT` at the last sample. Longer sessions need further monitoring.
 
 ### Graphics
 
