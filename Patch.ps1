@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $game = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $PSScriptRoot '.local\bin-v3'
+$bin = Join-Path $PSScriptRoot '.local\bin-v4'
 $installer = Join-Path $bin 'Installer.exe'
 $runtime = Join-Path $bin 'MagickaFix.dll'
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework\v3.5\csc.exe'
@@ -29,16 +29,18 @@ function Build-MagickaFix {
     }
     $xna = Get-ChildItem -Path "$env:windir\assembly\GAC_32\Microsoft.Xna.Framework\3.1*\Microsoft.Xna.Framework.dll" |
         Select-Object -First 1 -ExpandProperty FullName
-    if (-not $xna) { throw 'Install the XNA 3.1 runtime supplied with Magicka.' }
+    $xnaGame = Get-ChildItem -Path "$env:windir\assembly\GAC_32\Microsoft.Xna.Framework.Game\3.1*\Microsoft.Xna.Framework.Game.dll" |
+        Select-Object -First 1 -ExpandProperty FullName
+    if (-not $xna -or -not $xnaGame) { throw 'Install the XNA 3.1 runtime supplied with Magicka.' }
     [void][IO.Directory]::CreateDirectory($bin)
     Copy-Item -LiteralPath $CecilPath -Destination "$bin\Mono.Cecil.dll" -Force
-    & $compiler /nologo /warnaserror+ /platform:x86 /target:library /optimize+ "/r:$xna" "/out:$runtime" "$PSScriptRoot\src\Runtime.cs" "$PSScriptRoot\src\Reconnect.cs"
+    & $compiler /nologo /warnaserror+ /platform:x86 /target:library /optimize+ "/r:$xna" "/r:$xnaGame" "/out:$runtime" "$PSScriptRoot\src\Runtime.cs" "$PSScriptRoot\src\Reconnect.cs" "$PSScriptRoot\src\Display.cs" "$PSScriptRoot\src\Taskbar.cs"
     if ($LASTEXITCODE) { throw 'Runtime compilation failed.' }
     & "$framework\csc.exe" /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$framework\netstandard.dll" "/r:$bin\Mono.Cecil.dll" "/out:$installer" "$PSScriptRoot\src\Rewrite.cs" "$PSScriptRoot\src\Installer.cs"
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
     if ($Action -eq 'Test') {
-        foreach ($suite in 'Avatars','Effects','Network','SocketLifetime') {
-            & $compiler /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$xna" "/r:$runtime" "/out:$bin\$suite.exe" "$PSScriptRoot\tests\$suite.cs"
+        foreach ($suite in 'Avatars','Effects','Network','SocketLifetime','Window') {
+            & $compiler /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$xna" "/r:$xnaGame" "/r:$runtime" "/out:$bin\$suite.exe" "$PSScriptRoot\tests\$suite.cs"
             if ($LASTEXITCODE) { throw "$suite compilation failed." }
         }
     }

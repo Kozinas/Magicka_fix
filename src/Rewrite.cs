@@ -153,6 +153,36 @@ namespace MagickaFix.Build
             return method != null && method.DeclaringType.FullName == type && method.Name == name;
         }
 
+        internal static bool HasDisplay(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+                return Method(mod.GetType("Magicka.Game"), "Initialize").Body.Instructions
+                    .Count(i => Calls(i, "MagickaFix.Display", "AttachWindow")) == 1;
+        }
+
+        private static void AttachDisplay(ModuleDefinition mod, TypeDefinition display)
+        {
+            var game = mod.GetType("Magicka.Game");
+            var form = game.Fields.Single(f => f.Name == "mForm");
+            var graphics = game.Fields.Single(f => f.Name == "mGraphics");
+            var body = Method(game, "Initialize").Body;
+            var load = body.Instructions.Single(i => Calls(i, "Magicka.Storage.SaveManager", "LoadSettings"));
+            var apply = body.Instructions.Single(i => Calls(i, graphics.FieldType.FullName, "ApplyChanges"));
+            var attach = Method(display, "AttachWindow");
+            Require(load.Offset < apply.Offset && load.OpCode == OpCodes.Callvirt &&
+                attach.IsStatic && attach.ReturnType.FullName == "System.Void" &&
+                attach.Parameters.Select(p => p.ParameterType.FullName).SequenceEqual(
+                    new[] { form.FieldType.FullName, graphics.FieldType.FullName }),
+                "Unexpected display initialization.");
+            var il = body.GetILProcessor();
+            var next = load.Next;
+            il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(next, il.Create(OpCodes.Ldfld, form));
+            il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(next, il.Create(OpCodes.Ldfld, graphics));
+            il.InsertBefore(next, il.Create(OpCodes.Call, mod.ImportReference(attach)));
+        }
+
         private static void BoundRetryDelay(ModuleDefinition mod, TypeDefinition helper)
         {
             var instance = mod.GetType("GameSparks.Core.GSInstance");
@@ -266,7 +296,10 @@ namespace MagickaFix.Build
                         Require(!asm.Name.HasPublicKey && mod.Runtime == TargetRuntime.Net_2_0 &&
                             mod.Architecture == TargetArchitecture.I386, "Expected unsigned .NET 2.0 x86 assembly.");
                         if (name == Exe)
+                        {
                             DeferAvatars(mod, runtime);
+                            AttachDisplay(mod, library.MainModule.GetType("MagickaFix.Display"));
+                        }
                         else if (name == Api)
                             BoundRetryDelay(mod, reconnect);
                         else if (name == Transport)
@@ -290,6 +323,7 @@ namespace MagickaFix.Build
                     {
                         CheckLaa(path, true);
                         Require(CheckLaa(path, false), "LAA verification failed.");
+                        Require(HasDisplay(path), "Display hook verification failed.");
                     }
                     if (name == Transport)
                         Require(HasSocketCleanup(path), "Socket cleanup verification failed.");

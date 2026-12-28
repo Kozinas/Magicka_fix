@@ -1,6 +1,6 @@
 # Magicka Fix project plan
 
-The goals are to reduce memory pressure when Magicka loads characters and items and prevent runaway GameSparks connection retries. The supported version is 1.10.4.2 for Windows, Steam build 4143032.
+The goals are to reduce memory pressure during loading, prevent runaway GameSparks connection retries and support borderless play with the game's taskbar icon. The supported version is 1.10.4.2 for Windows, Steam build 4143032.
 
 ## Investigation and implementation
 
@@ -43,3 +43,16 @@ The goals are to reduce memory pressure when Magicka loads characters and items 
 - [x] Test repeated disconnects, callback ordering, installation, upgrade and restoration on copies. The 65-attempt regression test also verifies a replacement socket can still send data.
 - [x] Check the installed files and repeat the 12-attempt reproduction with the installed SDK. No sockets remained in CLOSE_WAIT and all errors were reported.
 - [ ] Check the socket count across an extended live session with the cleanup fix.
+
+## Windowed startup and taskbar icon
+
+- [x] Confirm a successful windowed start and test a 1920x1080 borderless window in a live session. The original and patched executables contain identical, nonempty icon resources.
+- [x] Apply a borderless frame at desktop resolution after Magicka reads its settings. Preserve exclusive fullscreen, smaller windows and the original graphics settings.
+- [x] Set both window icon sizes from the local copy of Magicka and check that they survive frame changes.
+- [x] Compare the actual Windows taskbar button with the window icons. A live test confirmed that an explicit window AppUserModelID restored the Magicka logo when the taskbar showed a generic icon.
+- [x] Reproduce Explorer's generic group icon during a second Steam launch. Removing the temporary identity after startup restored the correct logo and normal window grouping.
+- [x] Verify the automatic refresh after the window opens and exercise early disposal in the XNA test.
+- [x] Exercise XNA window sizes, the frame override, both icon sizes and taskbar identity on copies. Verify upgrade and rollback from all three published versions and the first display test build.
+- [x] Document the display behavior and install locally. Verify the five backup originals, all 24 files in SaveData and both Steam libraries.
+- [x] Check the 1920x1080 borderless display across three Steam launches. Verify the actual taskbar logo on the final launch after the automatic refresh.
+- [ ] Test additional monitor layouts and check for intermittent black screens over longer use.
