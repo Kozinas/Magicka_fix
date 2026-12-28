@@ -1,13 +1,13 @@
 {
-  "tag": "v1.0.1",
-  "sha256": "1261b58503b2ae9d21e259a73cd10efab0b5f750b012ec42fd88c9203a657b0b",
+  "tag": "v1.0.2",
+  "sha256": "196972ce19ef40fbe9a6cbc7bc6ea016bf7e756f0d0194bf9ae167fe118b8b81",
   "notes": [
-    "### Co-op changes in v1.0.1",
+    "### Installer changes in v1.0.2",
     "",
-    "- Load additional robes on demand in multiplayer and release stale XNA references after level changes.",
-    "- Stop waiting for a sync message when the game replaces or disposes the client, or starts shutting down.",
-    "- Prevent lobby navigation from looping when there is no previous page.",
+    "- **Play on Steam** closes the installer once Windows accepts the request.",
+    "- If the request fails, setup stays open with a **Try again** button.",
+    "- Existing v1.0.1 game files stay in place. Use the new installer for the updated launch behavior. The installer is optional for future launches through Steam.",
     "",
-    "The installer passed fresh installation, upgrade from v1.0.0 and restore tests on game copies. Live co-op transitions and recovery after a host crash still need testing."
+    "This release includes the co-op changes from v1.0.1. Automated GUI tests covered fresh installation, upgrading from v1.0.0, recognizing v1.0.1 and simulated Steam launch responses. Live co-op verification is still pending."
   ]
 }

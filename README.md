@@ -1,10 +1,12 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.1 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.1) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.2 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.2/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.2) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.2/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**Upgrading from v1.0.0?** Close Magicka, open the new installer and choose **Update patch**. Your existing backup stays in the game folder. Version 1.0.1 includes [co-op loading and disconnect fixes](#co-op-changes).
+**New in v1.0.2** — The installer closes as soon as Windows accepts the **Play on Steam** request. If Windows cannot open Steam, choose **Try again**. You can always start Magicka from your Steam library.
+
+**Already patched?** If you have v1.0.1, your game files are current. Use the new EXE for the updated launch behavior. If you have v1.0.0, choose **Update patch** to get the [co-op changes](#co-op-changes). Your previous backup stays in the game folder.
 
 ## Install in three steps
 
@@ -45,7 +47,7 @@ Close Magicka and reopen the installer. Choose **Restore** and confirm to return
 
 Before a Steam update or file verification, restore the original files if possible. If Steam has already replaced some files, keep the backup and use **Copy details** to check what changed. Avoid copying an old executable over a new build. New builds need compatibility testing.
 
-## What v1.0.1 includes
+## What v1.0.2 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -74,7 +76,7 @@ For a regular window at desktop resolution, add `-magicka-framed` to **Steam →
 
 The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-The standalone installer was tested on game copies in a second Steam library. The **Update patch** test upgraded v1.0.0 to v1.0.1, verified the co-op changes and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
+The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** test upgraded v1.0.0 to v1.0.1, verified the co-op changes and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 

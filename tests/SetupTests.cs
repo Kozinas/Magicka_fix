@@ -44,24 +44,50 @@ internal static class SetupTests
 
     private static void InstallFromWindow(string game, string action)
     {
-        using (var form = new SetupWindow(game))
+        int requests = 0;
+        bool retry = action == "Update patch";
+        bool closed = false;
+        using (var form = new SetupWindow(game, () => true, () => true, request =>
+        {
+            Assert(request.FileName == "steam://rungameid/42910" && request.UseShellExecute,
+                "Unexpected Steam launch request");
+            requests++;
+            if (retry && requests == 1) throw new System.ComponentModel.Win32Exception(1155);
+            return null; // A running Steam client can handle the request without a new process.
+        }))
         {
             form.ShowInTaskbar = false;
             form.Opacity = 0;
             form.Show();
             Application.DoEvents();
             Snapshot(form, action == "Update patch" ? "upgrade" : "ready");
+            form.FormClosed += delegate { closed = true; };
             var install = form.Controls.OfType<Button>().Single(b => b.Text == action);
-            install.PerformClick();
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (!install.Enabled && clock.ElapsedMilliseconds < 30000)
+            if (action != "Play on Steam")
             {
-                Thread.Sleep(20);
-                Application.DoEvents();
+                install.PerformClick();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (!install.Enabled && clock.ElapsedMilliseconds < 30000)
+                {
+                    Thread.Sleep(20);
+                    Application.DoEvents();
+                }
             }
             Snapshot(form, "installed");
-            Assert(install.Text == "Play on Steam", action + " button failed");
-            form.Close();
+            Assert(requests == 0 && !closed && install.Text == "Play on Steam", action + " button failed");
+            install.PerformClick();
+            Application.DoEvents();
+            if (retry)
+            {
+                Assert(!closed && form.Visible && requests == 1 && install.Text == "Try again",
+                    "Failed launch did not keep the installer open for retry");
+                Snapshot(form, "retry");
+                install.PerformClick();
+                Application.DoEvents();
+            }
+            Assert(closed && form.IsDisposed && requests == (retry ? 2 : 1), "Installer did not close after Steam handoff");
+            Console.WriteLine("PASS: simulated Steam handoff and automatic close after " + action +
+                (retry ? " including a failed request and retry" : ""));
         }
     }
 
@@ -91,11 +117,18 @@ internal static class SetupTests
             Setup.Initialize();
             var root = Path.GetFullPath(args[0]);
             var game = Path.Combine(root, "Second library", "steamapps", "common", "Magicka");
-            if (args.Length == 4 && args[3] == "prepare")
+            if (args.Length == 4 && args[3] == "current")
             {
-                Assert(typeof(Setup).Assembly.GetName().Version.ToString() == "1.0.0.0", "Wrong previous version");
-                new Installer(game).Execute("install");
-                return 0;
+                var existing = new Installer(game);
+                Assert(existing.Inspect() == InstallState.Current, "v1.0.1 should be current");
+                var before = Hashes(game);
+                var runtime = Rewrite.Hash(Path.Combine(game, Rewrite.Runtime));
+                InstallFromWindow(game, "Play on Steam");
+                Assert(before.SequenceEqual(Hashes(game)) && runtime == Rewrite.Hash(Path.Combine(game, Rewrite.Runtime)),
+                    "Launching changed the installed files");
+                existing.Execute("restore");
+                Assert(Hashes(args[1]).SequenceEqual(Hashes(game)), "Existing installation restore mismatch");
+                Console.WriteLine("PASS: v1.0.1 works without repatching");
             }
             if (args.Length == 4 && args[3] == "upgrade") CheckUpgrade(game, args[1]);
             string steam = Path.Combine(root, "Steam");

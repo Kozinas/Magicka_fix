@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Magicka Fix")]
 [assembly: AssemblyProduct("Magicka Fix")]
 [assembly: AssemblyCompany("Kozinas")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
 [assembly: InternalsVisibleTo("SetupTests")]
 
 namespace MagickaFix.Build
@@ -65,14 +65,17 @@ namespace MagickaFix.Build
         private readonly Button browse, primary, secondary, recheck, details;
         private readonly ProgressBar progress;
         private readonly Func<bool> checkNet, checkXna;
+        private readonly Func<ProcessStartInfo, Process> startSteam;
         private string folder, report = "";
         private bool busy;
         private Action next;
 
         internal SetupWindow(string initial) : this(initial, Requirements.Net35, Requirements.Xna31) { }
 
-        internal SetupWindow(string initial, Func<bool> netProbe, Func<bool> xnaProbe)
+        internal SetupWindow(string initial, Func<bool> netProbe, Func<bool> xnaProbe,
+                             Func<ProcessStartInfo, Process> steamLauncher = null)
         {
+            startSteam = steamLauncher ?? Process.Start;
             checkNet = netProbe;
             checkXna = xnaProbe;
             folder = initial;
@@ -321,8 +324,21 @@ namespace MagickaFix.Build
 
         private void Play()
         {
-            try { Process.Start(new ProcessStartInfo("steam://rungameid/42910") { UseShellExecute = true }); }
-            catch (Exception e) { Failure(e); }
+            try
+            {
+                // The shell can reuse an existing Steam process and return no handle.
+                var request = new ProcessStartInfo("steam://rungameid/42910") { UseShellExecute = true };
+                using (Process steam = startSteam(request)) { }
+            }
+            catch (Exception e)
+            {
+                report = e.GetType().Name + " - " + e.Message;
+                details.Text = "Copy details";
+                Offer("Could not open Steam", "Open Steam, then try again. You can also launch Magicka from your Steam library.",
+                    "Try again", Play);
+                return;
+            }
+            Close();
         }
 
         private void CopyDetails(object sender, EventArgs args)

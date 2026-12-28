@@ -37,10 +37,13 @@ The runtime suite runs the following tests on patched copies without joining a S
 | [Scenes.cs](tests/Scenes.cs) | Two owners share a real level. Its effects survive the first unload and the previous level becomes collectible after the last owner releases it. | Alternates two Havindr levels over four cycles. The ten-cycle measurements in the README came from a separate comparison. |
 | [ClientSync.cs](tests/ClientSync.cs) | The real empty-queue wait stays active until client replacement, disposal or shutdown is signalled. The x86 runtime compiles the modified menu and exit methods. | Simulates session changes and flags. It does not run the full Steam disconnect or menu flow. |
 
-To test the upgrade, pass a copy of the [published v1.0.0 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe). The test checks its SHA-256, installs the old version on a disposable copy, clicks **Update patch** in the new version and checks the co-op hooks, previous backup and restoration hashes. It then runs the clean installation tests.
+To test the upgrade, pass a copy of the [published v1.0.0 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe). The test checks its SHA-256, installs the old version on a disposable copy, clicks **Update patch** in the new version and checks the co-op hooks, previous backup and restoration hashes. Repeat with the [v1.0.1 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe) to verify that the current patch stays intact. Each run also tests a clean installation.
+
+The GUI suite injects a substitute for the Windows shell call. It checks the exact Steam URI, automatic window closure, and retry after a failed request. It does not start Magicka or Steam.
 
 ```powershell
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.0\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.1\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

@@ -25,9 +25,11 @@ foreach ($name in 'Magicka.exe','GameSparks.dll','GameSparks.Api.dll','XNAnimati
 function Invoke-SetupTests([string] $Folder, [string] $Mode) {
     Push-Location -LiteralPath $Folder
     try {
-        & "$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /warnaserror+ /platform:x86 /r:MagickaFix-Setup.exe /out:SetupTests.exe "$PSScriptRoot\SetupTests.cs"
+        $suite = if ($Mode -eq 'prepare') { 'PreparePrevious.cs' } else { 'SetupTests.cs' }
+        & "$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /warnaserror+ /platform:x86 /r:MagickaFix-Setup.exe /out:SetupTests.exe "$PSScriptRoot\$suite"
         if ($LASTEXITCODE) { throw 'Setup test build failed.' }
-        & .\SetupTests.exe $dir $source "$(Split-Path -Parent $repo)\Dependencies\xnafx31_redist.msi" $Mode
+        if ($Mode -eq 'prepare') { & .\SetupTests.exe $game }
+        else { & .\SetupTests.exe $dir $source "$(Split-Path -Parent $repo)\Dependencies\xnafx31_redist.msi" $Mode }
         if ($LASTEXITCODE) { throw "Setup tests failed during $Mode." }
     } finally { Pop-Location }
 }
@@ -38,11 +40,12 @@ if ($PreviousSetup) {
     $previous = [IO.Directory]::CreateDirectory((Join-Path $dir 'Previous')).FullName
     $exe = Join-Path $previous 'MagickaFix-Setup.exe'
     Copy-Item -LiteralPath $PreviousSetup -Destination $exe
-    if ((Get-FileHash -LiteralPath $exe).Hash -ne '334B89ECB2B87DE58619593087A94AFFEF294B2EF61B3A28C2DB9ECF9CF9EDA4') {
-        throw 'Expected the official repository release of Magicka Fix v1.0.0.'
+    switch ((Get-FileHash -LiteralPath $exe).Hash) {
+        '334B89ECB2B87DE58619593087A94AFFEF294B2EF61B3A28C2DB9ECF9CF9EDA4' { $mode = 'upgrade' }
+        '1261B58503B2AE9D21E259A73CD10EFAB0B5F750B012EC42FD88C9203A657B0B' { $mode = 'current' }
+        default { throw 'Expected the published v1.0.0 or v1.0.1 installer.' }
     }
     Invoke-SetupTests $previous 'prepare'
-    $mode = 'upgrade'
 }
 Copy-Item -LiteralPath "$local\release\MagickaFix-Setup.exe" -Destination $portable
 Invoke-SetupTests $portable $mode
