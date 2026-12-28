@@ -132,6 +132,6 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Document the results and remaining limits in English.
 - [x] Repeat the stress check with the packaged build and record the separate failure case with all effects live.
 - [x] Build v1.0.4 and verify the installed files locally without starting the game. Confirm the original backup, saves, settings, Steam libraries and system DirectX file are intact.
-- [ ] Publish v1.0.4 and compare both downloads with the tested build.
+- [x] Publish [v1.0.4](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.4) and verify both public downloads. The installer matched the tested local EXE byte for byte and the checksum matched the release manifest.
 - [ ] Verify the transition after a long live campaign session.
 - [ ] Address the separate D3DX9 failure when live effects exhaust low addresses.
