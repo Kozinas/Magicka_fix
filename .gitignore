@@ -1,0 +1,41 @@
+# This repository lives next to a proprietary Steam installation.
+# Only source, tests, scripts and project documentation belong in Git.
+/*
+!/.gitignore
+!/.gitattributes
+!/LICENSE
+!/README.md
+!/PLAN.md
+!/*.ps1
+!/src/
+!/tests/
+/src/**
+/tests/**
+!/src/**/
+!/tests/**/
+!/src/**/*.cs
+!/tests/**/*.cs
+!/tests/**/*.ps1
+
+# Keep generated files, backups and local user data private at any depth.
+.local/
+bin/
+obj/
+.vs/
+.idea/
+.vscode/
+SaveData/
+Content/
+*.dll
+*.exe
+*.pdb
+*.zip
+*.bak
+*.dmp
+*.sav
+*.xnb
+*.log
+*.user
+*.suo
+*.key
+*.env
