@@ -31,7 +31,17 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 
 The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
 
-The suite accepts the published installers from v1.0.0 through v1.0.3 for [upgrade tests](#automated-co-op-checks).
+The suite accepts the published installers from v1.0.0 through v1.0.4 for [upgrade tests](#automated-co-op-checks).
+
+### Static level geometry
+
+The Havindr boss transition failed in the XNA effect copy constructor while the static geometry reader was loading the level. The engine originally read every root before constructing the render data for all three channels. The v1.0.5 reader fills all three entries for one root at a time. It disposes only the inline RenderDeferredEffect after the render entries have copied their materials. The drawing code uses the renderer's own effect. Other effect types and the geometry buffers keep their original lifetimes.
+
+The isolated comparison covered 3,115 roots from 59 distinct campaign level models. It compared material fields, texture asset paths, technique choices, bounding boxes and render flags against v1.0.4 for all three channels. It also checked the per-process vertex and effect keys and confirmed that the buffers and referenced textures were still usable. This was a separate comparison with the packaged build. It did not compare rendered frames.
+
+For the pressure test the x86 harness loaded and unloaded the city, retained 100 additional effects and reserved the remaining available address ranges below 2 GiB in its own process before loading the arena. Existing heap space remained available. The v1.0.4 process failed in the effect constructor after registering 31 effects. The packaged v1.0.5 build loaded all 33 roots. The test raised an access violation on v1.0.4, while the reported game session returned an allocation failure. Both failures occurred in the same constructor. The test does not reproduce the exact memory layout of the player's session.
+
+For live verification, enter the Chapter 4 arena from the city. Check that geometry, shadows, reflections and textures look correct and that the fight begins. Repeat after an extended session and in co-op.
 
 ### Chapter 3 model cleanup
 
@@ -52,7 +62,7 @@ The runtime suite runs the following tests on patched copies without joining a S
 | Test | What it checks | Limits |
 | --- | --- | --- |
 | [Avatars.cs](tests/Avatars.cs) | Default robe preload, lookup by name and ID, cache reset and unknown IDs in offline, host and client states | Uses a synthetic profile and content manager. |
-| [Scenes.cs](tests/Scenes.cs) | Two owners share a level, a plain model and a skinned model. Check live references after the first unload and collection after the last one. Check unknown resource handling. | Four Havindr cycles and four Highlands transitions with two representative models. The larger comparisons used separate test processes. |
+| [Scenes.cs](tests/Scenes.cs) | Checks all three geometry channels, deferred effect disposal, shared buffers and textures, skinned and plain model lifetimes, and unknown resource handling. | Five Havindr loads including the boss arena and four Highlands transitions. Larger comparisons used separate test processes. |
 | [ClientSync.cs](tests/ClientSync.cs) | The real empty-queue wait stays active until client replacement, disposal or shutdown is signalled. The x86 runtime compiles the modified menu and exit methods. | Simulates session changes and flags. It does not run the full Steam disconnect or menu flow. |
 
 Use a copy of a [published installer](https://github.com/Kozinas/Magicka_fix/releases) to test an upgrade. The test checks its SHA-256, installs it on a disposable copy, clicks **Update patch** in the new version, and checks the model cleanup and co-op hooks, previous backup and restoration hashes. It also checks a repeated installation of the current build and a clean installation.
@@ -64,6 +74,7 @@ The GUI suite injects a substitute for the Windows shell call. It checks the exa
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.1\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.2\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.3\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.4\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

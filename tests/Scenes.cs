@@ -28,19 +28,66 @@ class Scenes : IServiceProvider
 
     static void Assert(bool ok, string message) { if (!ok) throw new Exception(message); }
 
+    static object Member(object instance, string name)
+    {
+        return instance.GetType().GetField(name, All).GetValue(instance);
+    }
+
+    static VertexBuffer CheckGeometry(object level)
+    {
+        var model = level.GetType().GetProperty("Model", All).GetValue(level, null);
+        var roots = (Array)Member(model, "mBiTrees");
+        var channels = (Array)Member(model, "mRenderData");
+        Assert(channels.Length == 3, "Missing render channel");
+        int copied = 0;
+        VertexBuffer sample = null;
+        for (int i = 0; i < roots.Length; i++)
+        {
+            object root = roots.GetValue(i);
+            var fx = (Effect)Member(root, "mEffect");
+            if (fx.GetType().FullName != "PolygonHead.Effects.RenderDeferredEffect") continue;
+            Assert(fx.IsDisposed, "Still holding a temporary static geometry effect");
+            var vertices = (VertexBuffer)Member(root, "mVertexBuffer");
+            Assert(!vertices.IsDisposed && !((IndexBuffer)Member(root, "mIndexBuffer")).IsDisposed &&
+                !((VertexDeclaration)Member(root, "mVertexDeclaration")).IsDisposed, "Disposed live geometry");
+            object first = null;
+            foreach (Array channel in channels)
+            {
+                Assert(channel.Length == roots.Length, "Incomplete channel");
+                var data = channel.GetValue(i);
+                Assert(ReferenceEquals(Member(data, "mTree"), root), "Wrong render tree");
+                Assert((int)Member(data, "mEffect") == fx.GetType().GetHashCode(), "Wrong effect key");
+                Assert((int)Member(data, "mVerticesHash") == vertices.GetHashCode(), "Wrong vertex key");
+                var material = Member(data, "mRenderDeferredMaterial");
+                foreach (var field in material.GetType().GetFields(All))
+                {
+                    if (field.IsStatic) continue;
+                    var value = field.GetValue(material);
+                    var texture = value as Texture;
+                    Assert(texture == null || !texture.IsDisposed, "Disposed a material texture");
+                    if (first != null)
+                        Assert(Object.Equals(value, field.GetValue(first)), "Material mismatch " + field.Name);
+                }
+                if (first == null) first = material;
+            }
+            copied++;
+            sample = vertices;
+        }
+        Assert(copied > 0, "No deferred geometry exercised");
+        return sample;
+    }
+
     static WeakReference Cycle(ContentManager first, ContentManager second,
                                List<IDisposable> tracked, string path)
     {
         var level = first.Load<object>(path);
         Assert(ReferenceEquals(level, second.Load<object>(path)), "Expected a shared level");
-        int loaded = tracked.Count;
-        Effect effect = tracked.Find(delegate(IDisposable item) { return item is Effect; }) as Effect;
-        Assert(effect != null && !effect.IsDisposed, "No live effect");
+        var vertices = CheckGeometry(level);
         first.Unload();
-        Assert(tracked.Count == loaded && !effect.IsDisposed, "Released assets still in use");
-        Assert(effect.Techniques.Count > 0, "Shared effect lost its techniques");
+        Assert(!vertices.IsDisposed && tracked.Contains(vertices), "Released a shared vertex buffer");
+        Assert(ReferenceEquals(vertices, CheckGeometry(level)), "Geometry changed on first unload");
         second.Unload();
-        Assert(effect.IsDisposed && tracked.Count == 0, "Stale resources after the last owner unloaded");
+        Assert(vertices.IsDisposed && tracked.Count == 0, "Stale resources after the last owner unloaded");
         return new WeakReference(level);
     }
 
@@ -123,12 +170,13 @@ class Scenes : IServiceProvider
                 var common = (ContentManager)shared.GetField("sCommon", All).GetValue(null);
                 common.RootDirectory = root;
                 var tracked = (List<IDisposable>)typeof(ContentManager).GetField("disposableAssets", All).GetValue(common);
+                string[] scenes = { "6", "7BF", "2", "6", "7BF" };
                 WeakReference old = null;
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < scenes.Length; i++)
                 {
                     // The game's loader clears these static handles before reading a new level.
                     reset.Invoke(null, null);
-                    string path = Path.Combine(root, @"Levels\Havindr\havindr_s" + (i % 2 == 0 ? "6" : "2"));
+                    string path = Path.Combine(root, @"Levels\Havindr\havindr_s" + scenes[i]);
                     WeakReference current = Cycle(first, second, tracked, path);
                     GC.Collect();
                     GC.WaitForPendingFinalizers();
@@ -151,7 +199,7 @@ class Scenes : IServiceProvider
                 }
             }
         }
-        Console.WriteLine("Scenes OK: Havindr and Highlands ownership, mesh release, fallback and collection");
+        Console.WriteLine("Scenes OK: geometry channels, Havindr and Highlands ownership, mesh release, fallback and collection");
     }
 
     [STAThread]

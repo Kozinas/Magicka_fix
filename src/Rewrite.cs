@@ -286,6 +286,115 @@ namespace MagickaFix.Build
             }
         }
 
+        internal static bool HasGeometryCleanup(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+            {
+                var read = Method(mod.GetType("PolygonHead.Models.BiTreeModel"), "Read");
+                var code = read.Body.Instructions;
+                return code.Count(i => Calls(i, "PolygonHead.Models.BiTreeModel/RenderData", ".ctor")) == 3 &&
+                    code.Count(i => Calls(i, "Microsoft.Xna.Framework.Graphics.Effect", "Dispose")) == 1 &&
+                    code.Count(i => i.OpCode == OpCodes.Isinst && ((TypeReference)i.Operand).FullName ==
+                        "PolygonHead.Effects.RenderDeferredEffect") == 1;
+            }
+        }
+
+        // Each static tree is decoded from one inline effect. The three RenderData
+        // objects copy its material and select their techniques in their constructor.
+        // Draw uses a separate renderer effect. Finish a tree before reading the next.
+        private static void StreamGeometry(ModuleDefinition mod)
+        {
+            const string treeName = "PolygonHead.Models.BiTreeModel";
+            const string rootName = "PolygonHead.Models.BiTreeRootNode";
+            const string dataName = treeName + "/RenderData";
+            var tree = mod.GetType(treeName);
+            var body = Method(tree, "Read").Body;
+            var code = body.Instructions;
+            var roots = tree.Fields.Single(f => f.Name == "mBiTrees");
+            var channels = tree.Fields.Single(f => f.Name == "mRenderData");
+            var rootCtor = (MethodReference)code.Single(i => Calls(i, rootName, ".ctor")).Operand;
+            var dataCtor = (MethodReference)code.Single(i => Calls(i, dataName, ".ctor")).Operand;
+            var data = dataCtor.DeclaringType;
+            var effect = Method(mod.GetType(rootName), "get_Effect");
+            var deferred = mod.GetType("PolygonHead.Effects.RenderDeferredEffect");
+            var dispose = (MethodReference)Method(tree, "Dispose").Body.Instructions.Single(i =>
+                Calls(i, "Microsoft.Xna.Framework.Graphics.Effect", "Dispose")).Operand;
+            var allocated = code.Single(i => i.OpCode == OpCodes.Stfld && i.Operand == roots);
+            Require(body.ExceptionHandlers.Count == 0 && body.Variables.Count == 6 &&
+                body.Variables[0].VariableType == tree &&
+                body.Variables[1].VariableType.FullName == "Microsoft.Xna.Framework.Graphics.GraphicsDevice" &&
+                body.Variables.Skip(2).All(v => v.VariableType.MetadataType == MetadataType.Int32) &&
+                allocated.Previous.OpCode == OpCodes.Newarr && allocated.Previous.Previous.OpCode == OpCodes.Ldloc_2 &&
+                code.Single(i => i.OpCode == OpCodes.Stfld && i.Operand == channels)
+                    .Previous.Previous.OpCode == OpCodes.Ldc_I4_3 &&
+                rootCtor.Parameters.Count == 2 && dataCtor.Parameters.Count == 1 &&
+                dataCtor.Parameters[0].ParameterType.FullName == rootName, "Unexpected tree reader.");
+
+            // Preserve service resolution, the file count and the original root array.
+            while (code[code.Count - 1] != allocated) code.RemoveAt(code.Count - 1);
+            var il = body.GetILProcessor();
+            il.Emit(OpCodes.Ldloc_0);
+            il.Emit(OpCodes.Ldc_I4_3);
+            il.Emit(OpCodes.Newarr, new ArrayType(data));
+            il.Emit(OpCodes.Stfld, channels);
+            for (int c = 0; c < 3; c++)
+            {
+                il.Emit(OpCodes.Ldloc_0);
+                il.Emit(OpCodes.Ldfld, channels);
+                il.Emit(OpCodes.Ldc_I4, c);
+                il.Emit(OpCodes.Ldloc_2);
+                il.Emit(OpCodes.Newarr, data);
+                il.Emit(OpCodes.Stelem_Ref);
+            }
+            var root = new VariableDefinition(rootCtor.DeclaringType);
+            var source = new VariableDefinition(deferred);
+            body.Variables.Add(root);
+            body.Variables.Add(source);
+            var read = il.Create(OpCodes.Ldarg_0);
+            var check = il.Create(OpCodes.Ldloc_3);
+            var next = il.Create(OpCodes.Ldloc_3);
+            il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Stloc_3);
+            il.Emit(OpCodes.Br, check);
+            il.Append(read);
+            il.Emit(OpCodes.Ldloc_1);
+            il.Emit(OpCodes.Newobj, rootCtor);
+            il.Emit(OpCodes.Stloc, root);
+            il.Emit(OpCodes.Ldloc_0);
+            il.Emit(OpCodes.Ldfld, roots);
+            il.Emit(OpCodes.Ldloc_3);
+            il.Emit(OpCodes.Ldloc, root);
+            il.Emit(OpCodes.Stelem_Ref);
+            for (int c = 0; c < 3; c++)
+            {
+                il.Emit(OpCodes.Ldloc_0);
+                il.Emit(OpCodes.Ldfld, channels);
+                il.Emit(OpCodes.Ldc_I4, c);
+                il.Emit(OpCodes.Ldelem_Ref);
+                il.Emit(OpCodes.Ldloc_3);
+                il.Emit(OpCodes.Ldloc, root);
+                il.Emit(OpCodes.Newobj, dataCtor);
+                il.Emit(OpCodes.Stelem_Ref);
+            }
+            il.Emit(OpCodes.Ldloc, root);
+            il.Emit(OpCodes.Callvirt, effect);
+            il.Emit(OpCodes.Isinst, deferred);
+            il.Emit(OpCodes.Stloc, source);
+            il.Emit(OpCodes.Ldloc, source);
+            il.Emit(OpCodes.Brfalse, next);
+            il.Emit(OpCodes.Ldloc, source);
+            il.Emit(OpCodes.Callvirt, dispose);
+            il.Append(next);
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Add);
+            il.Emit(OpCodes.Stloc_3);
+            il.Append(check);
+            il.Emit(OpCodes.Ldloc_2);
+            il.Emit(OpCodes.Blt, read);
+            il.Emit(OpCodes.Ldloc_0);
+            il.Emit(OpCodes.Ret);
+        }
+
         internal static bool HasModelCleanup(string file)
         {
             using (var mod = ModuleDefinition.ReadModule(file))
@@ -545,9 +654,12 @@ namespace MagickaFix.Build
                             if (name == Animation)
                                 CacheEffect(mod.GetType("XNAnimation.Effects.SkinnedModelBasicEffect"), factory);
                             else
+                            {
+                                StreamGeometry(mod);
                                 foreach (string effect in new[] { "RenderDeferredEffect",
                                     "SkinnedModelDeferredEffect", "SkinnedModelDeferredNormalMappedEffect" })
                                     CacheEffect(mod.GetType("PolygonHead.Effects." + effect), factory);
+                            }
                         }
                         asm.Write(path);
                     }
@@ -559,6 +671,8 @@ namespace MagickaFix.Build
                         Require(HasCoopFixes(path), "Co-op hook verification failed.");
                         Require(HasModelCleanup(path), "Model cleanup verification failed.");
                     }
+                    if (name == Render)
+                        Require(HasGeometryCleanup(path), "Level geometry verification failed.");
                     if (name == Transport)
                         Require(HasSocketCleanup(path), "Socket cleanup verification failed.");
                     using (var check = AssemblyDefinition.ReadAssembly(path))

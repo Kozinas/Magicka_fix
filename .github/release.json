@@ -1,13 +1,13 @@
 {
-  "tag": "v1.0.4",
-  "sha256": "cad6302c0c5aeba337c3d020988b42efc268ef8e8c09094cd6076dd8fb19b5ae",
+  "tag": "v1.0.5",
+  "sha256": "092e74cbb98ce6cd2a679560f36ea4d7c3a3996cfb7d0b27bea5edcd5ec8113c",
   "notes": [
-    "### Model cleanup in v1.0.4",
+    "### Level geometry loading in v1.0.5",
     "",
-    "- Choose **Update patch** if you have v1.0.0 through v1.0.3. The installer keeps your previous backup.",
-    "- Reduces memory use during level changes by releasing stale XNA references to model effects and buffers after the last owner unloads. Shared models stay available to other scenes.",
-    "- Keeps the 4 GB flag, graphics settings and shader quality unchanged. Includes the earlier co-op, window, connection and Steam verification fixes.",
+    "- Open v1.0.5 and select **Update patch** if you have v1.0.0 through v1.0.4. Setup keeps your previous backup.",
+    "- Lowers peak memory demand when loading static level geometry. The loader copies the material into all three render channels and releases the temporary deferred effect before reading the next tree.",
+    "- Applies to all levels using this reader in single-player and co-op. It keeps textures, shader selection, graphics settings and the 4 GB flag unchanged.",
     "",
-    "The packaged build completed 40 load and unload cycles with Chapter 3 assets in an isolated XNA test under address pressure. A separate stress test with all effects still active reproduced a DirectX 9 crash. Long campaign and live co-op transitions still need verification."
+    "The packaged build loaded the Havindr boss arena under address pressure in an isolated XNA test. Material values, texture references and technique selections matched v1.0.4 across 3,115 trees in 59 campaign models. Live rendering and long campaign sessions still need testing. Other allocation failures and DirectX 9 crashes remain possible."
   ]
 }

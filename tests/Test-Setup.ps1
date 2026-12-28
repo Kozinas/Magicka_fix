@@ -45,7 +45,8 @@ if ($PreviousSetup) {
         '1261B58503B2AE9D21E259A73CD10EFAB0B5F750B012EC42FD88C9203A657B0B' { $mode = 'upgrade' }
         '196972CE19EF40FBE9A6CBC7BC6EA016BF7E756F0D0194BF9AE167FE118B8B81' { $mode = 'upgrade' }
         '263A724504A79AAD7E0A3E38A87E6C519FB80094F2E8ADF390D432CF6C307F09' { $mode = 'upgrade' }
-        default { throw 'Expected a published installer from v1.0.0 through v1.0.3.' }
+        'CAD6302C0C5AEBA337C3D020988B42EFC268EF8E8C09094CD6076DD8FB19B5AE' { $mode = 'upgrade' }
+        default { throw 'Expected a published installer from v1.0.0 through v1.0.4.' }
     }
     Invoke-SetupTests $previous 'prepare'
 }

@@ -182,8 +182,9 @@ internal static class SetupTests
         string previous = File.ReadAllText(marker);
         InstallFromWindow(game, "Update patch");
         Assert(tool.Inspect() == InstallState.Current && tool.Execute("status").Contains("Co-op hooks verified") &&
-            Rewrite.HasModelCleanup(Path.Combine(game, Rewrite.Exe)),
-            "Upgraded installation lacks co-op or model cleanup hooks");
+            Rewrite.HasModelCleanup(Path.Combine(game, Rewrite.Exe)) &&
+            Rewrite.HasGeometryCleanup(Path.Combine(game, Rewrite.Render)),
+            "Upgraded installation lacks co-op, model or geometry cleanup hooks");
         Assert(File.ReadAllText(marker) != previous &&
             Directory.Exists(Path.Combine(local, "backups", previous, "original")), "Previous backup lost");
         tool.Execute("restore");

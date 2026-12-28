@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Magicka Fix")]
 [assembly: AssemblyProduct("Magicka Fix")]
 [assembly: AssemblyCompany("Kozinas")]
-[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyVersion("1.0.5.0")]
 [assembly: InternalsVisibleTo("SetupTests")]
 
 namespace MagickaFix.Build

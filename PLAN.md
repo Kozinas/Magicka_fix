@@ -135,3 +135,15 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Publish [v1.0.4](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.4) and verify both public downloads. The installer matched the tested local EXE byte for byte and the checksum matched the release manifest.
 - [ ] Verify the transition after a long live campaign session.
 - [ ] Address the separate D3DX9 failure when live effects exhaust low addresses.
+
+## Static level geometry in v1.0.5
+
+- [x] Match the reported city to boss transition to the level geometry reader and the XNA effect clone allocation failure.
+- [x] Trace when the renderer copies materials and when the game disposes the source effect.
+- [x] Prototype per-tree material capture in the shared reader and compare all three channels on 59 campaign models.
+- [x] Exercise the city and arena on copies with limited space for new allocations below 2 GiB.
+- [x] Add the generic reader change and regression checks to the installer and test suite.
+- [x] Verify the packaged update, older installations and rollback on isolated copies.
+- [x] Install v1.0.5 locally without launching the game. Verify the runtime and graphics library against the tested package, and verify the original files, settings and saves.
+- [ ] Publish the Windows installer and verify both public files.
+- [ ] Verify the boss transition, lighting, shadows and textures in a live campaign.
