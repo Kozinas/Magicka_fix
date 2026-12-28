@@ -1,6 +1,6 @@
 # Magicka Fix project plan
 
-The goal is to reduce memory pressure when Magicka loads characters and items while preserving graphics quality. The supported version is 1.10.4.2 for Windows, Steam build 4143032.
+The goals are to reduce memory pressure when Magicka loads characters and items and prevent runaway GameSparks connection retries. The supported version is 1.10.4.2 for Windows, Steam build 4143032.
 
 ## Investigation and implementation
 
@@ -22,4 +22,15 @@ The goal is to reduce memory pressure when Magicka loads characters and items wh
 - [x] Prepare English installation, compatibility, testing and rollback instructions. Keep the public source tree free of game files, build output and backups.
 - [ ] Test repeated loads of the affected campaign section and transitions between levels.
 - [ ] Test a full co-op session, including joining an active game and changing robes.
-- [ ] Compare any new crash stack with the earlier failures before expanding the patch.
+- [x] Compare the new crash stacks with the earlier failures before expanding the patch.
+
+## GameSparks update
+
+- [x] Identify the repeated Winsock 10055 error in four crash dumps and verify rapid growth in the game's TCP port usage.
+- [x] Reproduce the timer failure at retry 21 with the original SDK on x86 CLR 2, without sending network traffic.
+- [x] Integrate bounded retry delays and synchronous socket failure handling in the patch.
+- [x] Check both SDK files and preserve rollback for the original three-file installer.
+- [x] Test a fresh installation, upgrade, error paths, network callbacks and restoration on isolated copies. The patched timer passed 10,000 updates. The simulated 10055 failure produced one completion and released the failed socket.
+- [x] Update the instructions, install locally and verify file hashes. The five backed-up originals match the pre-patch files, and the installer left the saves, settings and Steam API untouched.
+- [x] Include the network fix and its tests in the public source update.
+- [ ] Observe a full gameplay session past the previous crash window and check TCP port use.

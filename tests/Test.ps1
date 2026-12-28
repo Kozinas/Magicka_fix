@@ -2,7 +2,7 @@ param([string] $Game, [string] $Bin)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $installer = Join-Path $Bin 'Installer.exe'
-$originals = 'Magicka.exe','PolygonHead.dll','XNAnimation.dll'
+$originals = 'Magicka.exe','PolygonHead.dll','XNAnimation.dll','GameSparks.Api.dll','GameSparks.dll'
 $local = Split-Path -Parent $Bin
 $source = $Game
 if (Test-Path -LiteralPath "$local\active.txt") {
@@ -43,12 +43,19 @@ function Set-TestLaa([bool] $Enabled) {
     [IO.File]::WriteAllBytes($file, $data)
 }
 
-foreach ($name in $originals) { Copy-Item -LiteralPath "$source\$name" -Destination $work }
-foreach ($name in 'SteamWrapper.dll','steam_api.dll','JigLibX.dll','GameSparks.dll','GameSparks.Api.dll',
+foreach ($name in $originals) {
+    $file = Join-Path $source $name
+    if ($name -in 'GameSparks.Api.dll','GameSparks.dll' -and -not (Test-Path -LiteralPath $file)) {
+        # The memory-only release did not include the SDK in its backup.
+        $file = Join-Path $Game $name
+    }
+    Copy-Item -LiteralPath $file -Destination $work
+}
+foreach ($name in 'SteamWrapper.dll','steam_api.dll','JigLibX.dll','BouncyCastle_GameSparks.dll',
         'XInputHelper.dll','PopsApiWrapper.dll','pops_api.dll') {
     Copy-Item -LiteralPath "$Game\$name" -Destination $work
 }
-Copy-Item -LiteralPath "$Bin\Effects.exe","$Bin\Avatars.exe" -Destination $work
+Copy-Item -LiteralPath "$Bin\Effects.exe","$Bin\Avatars.exe","$Bin\Network.exe" -Destination $work
 Push-Location -LiteralPath $work
 try {
     Invoke-MagickaTest Status
@@ -62,6 +69,15 @@ try {
     Invoke-MagickaTest Install $true
     Assert-MagickaTest (((Get-MagickaHashes) -join ',') -eq $changed) 'Unsupported build modified'
     Copy-Item -LiteralPath "$source\Magicka.exe" -Destination $work -Force
+
+    foreach ($name in 'GameSparks.Api.dll','GameSparks.dll') {
+        $saved = [IO.File]::ReadAllBytes("$work\$name")
+        [IO.File]::AppendAllText("$work\$name", 'changed')
+        $changed = (Get-MagickaHashes) -join ','
+        Invoke-MagickaTest Install $true
+        Assert-MagickaTest (((Get-MagickaHashes) -join ',') -eq $changed) "Unsupported $name modified"
+        [IO.File]::WriteAllBytes("$work\$name", $saved)
+    }
 
     Write-Host 'Expect a sharing violation after the first two files and automatic recovery'
     $before = (Get-MagickaHashes) -join ','
@@ -83,6 +99,8 @@ try {
         Assert-MagickaTest (($exe[[BitConverter]::ToInt32($exe,60)+22] -band 32) -eq 32) 'LAA missing'
         & .\Avatars.exe
         Assert-MagickaTest ($LASTEXITCODE -eq 0) 'Avatar regression'
+        & .\Network.exe
+        Assert-MagickaTest ($LASTEXITCODE -eq 0) 'Network regression'
         if ($laa) {
             Write-Host 'Patched game effects'
             & .\Effects.exe game 140

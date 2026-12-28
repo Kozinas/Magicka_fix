@@ -13,8 +13,10 @@ namespace MagickaFix.Build
         internal const string Exe = "Magicka.exe";
         internal const string Render = "PolygonHead.dll";
         internal const string Animation = "XNAnimation.dll";
+        internal const string Api = "GameSparks.Api.dll";
+        internal const string Transport = "GameSparks.dll";
         internal const string Runtime = "MagickaFix.dll";
-        internal static readonly string[] Originals = { Exe, Render, Animation };
+        internal static readonly string[] Originals = { Exe, Render, Animation, Api, Transport };
         internal const string Stock = "A896E05A3CFF65CF9BAB4E67E13AE72CB428D99AA93098CF6A8DD8CBC3112EE7";
         internal const string WithLaa = "38C9DCF39C4BE76066DEA05941C40DB3C612E7CDF5A44FA795BB64B8FEB71BED";
 
@@ -30,6 +32,8 @@ namespace MagickaFix.Build
             if (name == Exe && (hash == Stock || hash == WithLaa)) return;
             if (name == Render && hash == "B43450B31BA5865DB85B9589D7D9AC679D9C1D365B54C6521198B431603CC514") return;
             if (name == Animation && hash == "ADC8233225604AB0C4FCBAA50BB9FD53D558183D94C4518A2A1261D6F5371C62") return;
+            if (name == Api && hash == "B59F48E2FA4476574CF620B00F6E15A344B1793980646E5A2B85E3C9D27746FF") return;
+            if (name == Transport && hash == "E552EB1340928321414F3EA8280EAA5824E132AEB903AEFAA423097E0D7DE09E") return;
             throw new InvalidDataException("Unsupported file " + name + " (SHA256 " + hash + ").");
         }
 
@@ -143,6 +147,53 @@ namespace MagickaFix.Build
             il.InsertBefore(ret, il.Create(OpCodes.Call, resolve));
         }
 
+        private static bool Calls(Instruction i, string type, string name)
+        {
+            var method = i.Operand as MethodReference;
+            return method != null && method.DeclaringType.FullName == type && method.Name == name;
+        }
+
+        private static void BoundRetryDelay(ModuleDefinition mod, TypeDefinition helper)
+        {
+            var instance = mod.GetType("GameSparks.Core.GSInstance");
+            var body = Method(instance, "ComputeSleepPeriod").Body;
+            var pow = body.Instructions.Single(i => Calls(i, "System.Math", "Pow"));
+            var min = body.Instructions.Single(i => Calls(i, "System.Math", "Min"));
+            Require(pow.Previous.OpCode == OpCodes.Conv_R8 && pow.Previous.Previous.OpCode == OpCodes.Ldarg_1 &&
+                pow.Previous.Previous.Previous.OpCode == OpCodes.Ldc_R8 &&
+                (double)pow.Previous.Previous.Previous.Operand == 2.0 &&
+                pow.Next.OpCode == OpCodes.Conv_I4 && pow.Next.Next.OpCode == OpCodes.Mul &&
+                pow.Next.Next.Next == min && Calls(min.Next, "System.Random", "Next"),
+                "Unexpected GameSparks retry calculation.");
+
+            // Keep the maximum, base and attempt on the stack. Replace only the
+            // overflowing expression, leaving the SDK's scheduling policy in place.
+            var il = body.GetILProcessor();
+            var exponent = pow.Previous;
+            var factor = exponent.Previous.Previous;
+            var narrow = pow.Next;
+            var multiply = narrow.Next;
+            foreach (var instruction in new[] { factor, exponent, pow, narrow, multiply })
+                il.Remove(instruction);
+            min.Operand = mod.ImportReference(Method(helper, "DelayCeiling"));
+        }
+
+        private static void HandleBindFailure(ModuleDefinition mod, TypeDefinition helper)
+        {
+            var type = mod.GetType("SuperSocket.ClientEngine.ConnectAsyncExtension");
+            var replacement = mod.ImportReference(Method(helper, "Connect"));
+            foreach (string name in new[] { "OnGetHostAddresses", "SocketConnectCompleted" })
+            {
+                var call = Method(type, name).Body.Instructions.Single(i =>
+                    Calls(i, "System.Net.Sockets.Socket", "ConnectAsync"));
+                Require(call.OpCode == OpCodes.Callvirt && call.Next.OpCode == OpCodes.Brtrue_S &&
+                    Calls(call.Next.Next.Next.Next, type.FullName, "SocketConnectCompleted"),
+                    "Missing synchronous socket completion path.");
+                call.OpCode = OpCodes.Call;
+                call.Operand = replacement;
+            }
+        }
+
         internal static void Stage(string source, string dest)
         {
             var helper = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Runtime);
@@ -154,17 +205,24 @@ namespace MagickaFix.Build
                 resolver.AddSearchDirectory(source);
                 resolver.AddSearchDirectory(dest);
                 var runtime = library.MainModule.GetType("MagickaFix.Runtime");
+                var reconnect = library.MainModule.GetType("MagickaFix.Reconnect");
                 foreach (string name in Originals)
                 {
                     var path = Path.Combine(dest, name);
+                    ModuleAttributes attributes;
                     using (var asm = AssemblyDefinition.ReadAssembly(Path.Combine(source, name),
                         new ReaderParameters { AssemblyResolver = resolver }))
                     {
                         var mod = asm.MainModule;
+                        attributes = mod.Attributes;
                         Require(!asm.Name.HasPublicKey && mod.Runtime == TargetRuntime.Net_2_0 &&
                             mod.Architecture == TargetArchitecture.I386, "Expected unsigned .NET 2.0 x86 assembly.");
                         if (name == Exe)
                             DeferAvatars(mod, runtime);
+                        else if (name == Api)
+                            BoundRetryDelay(mod, reconnect);
+                        else if (name == Transport)
+                            HandleBindFailure(mod, reconnect);
                         else
                         {
                             var factory = mod.ImportReference(Method(runtime, "GetTemplate"));
@@ -188,7 +246,7 @@ namespace MagickaFix.Build
                         Require(mod.Runtime == TargetRuntime.Net_2_0 &&
                             mod.AssemblyReferences.Any(a => a.Name == "MagickaFix") &&
                             mod.AssemblyReferences.All(a => a.Name != "mscorlib" || a.Version.Major <= 2) &&
-                            (mod.Attributes & ModuleAttributes.Required32Bit) != 0, "Unexpected CLR dependencies.");
+                            mod.Attributes == attributes, "Unexpected CLR dependencies or architecture.");
                     }
                 }
             }

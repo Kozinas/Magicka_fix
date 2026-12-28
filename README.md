@@ -1,20 +1,22 @@
 # Magicka Fix
 
-An unofficial, open-source patch for **Magicka 1.10.4.2** on **64-bit Windows**. It aims to reduce out-of-memory crashes when loading characters, items and levels. It preserves the game's graphics settings.
+An unofficial, open-source patch for **Magicka 1.10.4.2** on **64-bit Windows**. It targets two types of crashes observed in Steam builds of the game. It reduces memory pressure during loading and fixes runaway GameSparks connection retries. Graphics settings stay unchanged.
 
-The supported Steam build is **4143032**. The installer checks the SHA-256 hashes of all three game files it changes. It accepts the original files or an otherwise original installation with the 4 GB flag already enabled.
+The supported Steam build is **4143032**. The installer checks the SHA-256 hashes of all five game files it changes. It accepts the original files or an otherwise original installation with the 4 GB flag already enabled. It can also upgrade the earlier memory-only patch.
 
-**This patch is experimental.** In one observed campaign session, the game loaded and saved progress twice without crashing. Repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
+**This patch is experimental.** The network changes passed offline tests with the game's SDK. Long gameplay sessions, repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
 
 ## What the patch does
 
+- **Prevents runaway retries in `GameSparks.Api.dll`.** On the original SDK, the delay calculation overflows at attempt 21 with the default settings. The patch caps the delay before converting it to a 32-bit integer. It preserves the SDK's random delay and handshake offset.
+- **Handles Winsock error 10055 in `GameSparks.dll`.** If a connection attempt fails synchronously with this error in either DNS callback, the patch closes the failed socket and lets the existing SDK callback report the error. Other exceptions still propagate.
 - **Enables Large Address Aware (LAA)** in `Magicka.exe`. This lets the 32-bit game address up to 4 GiB of virtual memory on 64-bit Windows. Individual allocations can still fail.
 - **Loads robes on demand in offline games.** The game preloads the default wizard and loads other avatars from the profile when first requested. The first switch to a new robe may briefly pause the game. Multiplayer keeps the original preload behavior.
 - **Reuses XNA effect templates.** Four constructors in `PolygonHead.dll` and `XNAnimation.dll` use XNA 3.1 cloning. Each effect keeps its own parameters. The game still selects the shader variant. Templates are released when the graphics device or effect pool is disposed.
 
 The installer also places `MagickaFix.dll` next to `Magicka.exe`. Keep it there until you restore the original files. The patch leaves saves, graphics settings, DirectX, Steam API files and launch options alone.
 
-This project targets specific loading failures. Graphics device loss and a separate D3DX9 access violation remain unresolved. Compatibility with other patches that edit the same files has not been established.
+The patch leaves online features enabled. It does not change system TCP settings or guarantee that an unavailable service will connect. Graphics device loss and a separate D3DX9 access violation remain unresolved. Compatibility with other patches that edit the same files has not been established.
 
 ## Installation
 
@@ -45,6 +47,8 @@ Magicka/
     Magicka.exe
     PolygonHead.dll
     XNAnimation.dll
+    GameSparks.Api.dll
+    GameSparks.dll
     Magicka_fix/
         Patch.ps1
         src/
@@ -67,19 +71,33 @@ If Windows marks the downloaded scripts as blocked, review the files and use **P
 
 ## Restore or update
 
+### Upgrade from the memory-only patch
+
+Close the game. Update the project files in the existing `Magicka_fix` directory, preserving `.local`. Run `.\Patch.ps1 Install` followed by `.\Patch.ps1 Status`. The new installer checks the existing backup and both SDK files before restoring the original files and installing the combined patch. It keeps the old backup. A successful status check reports `Memory and GameSparks fixes verified`.
+
+### Restore the original files
+
 Close Magicka, open Windows PowerShell in the same folder and run the following command.
 
 ```powershell
 .\Patch.ps1 Restore
 ```
 
-The installer saves the three original files under `.local\backups\<id>\original`. The active backup ID is in `.local\active.txt`. **Keep the entire `Magicka_fix` folder, including `.local`, until you have restored the game.** Git ignores these files. Cleaning ignored files can destroy your backup. If you had already enabled LAA, restoration returns that exact executable.
+The installer saves all five original files under `.local\backups\<id>\original`. The active backup ID is in `.local\active.txt`. **Keep the entire `Magicka_fix` folder, including `.local`, until you have restored the game.** Git ignores these files. Cleaning ignored files can destroy your backup. Restore removes both fixes and returns the exact pre-patch executable, including a previously enabled LAA flag.
 
-- **Before updating this patch**, restore the original files, update the sources, then run `.\Patch.ps1 Build` and `.\Patch.ps1 Install`. Repeating `Install` on an intact installation only verifies the current files.
+- **For subsequent updates**, restore the original files, update the sources, then run `.\Patch.ps1 Build` and `.\Patch.ps1 Install`. Repeating `Install` on an intact combined installation only verifies the current files.
 - **Before a Steam update or file verification**, restore the original game files when possible. Run `.\Patch.ps1 Status` afterward. An update may overwrite some or all patched files. Support for new builds requires a review of the changed code and fresh tests.
 - **If Steam has already replaced files**, the installer refuses to overwrite unknown changes. Preserve the backup and use Steam's file verification to recover the official files if needed. Avoid copying an older executable over an updated game.
 
 ## Test results
+
+### GameSparks
+
+Before the network fix, four crash dumps showed Winsock error 10055 in the same GameSparks callback after roughly 20 to 22 minutes. In one live session, the number of local TCP ports held by the game rose from 22 to 1,265 in 64 seconds. Most were in `CLOSE_WAIT`.
+
+An offline test on the original SDK reproduced the timer exception at attempt 21. The patched SDK passed 10,000 consecutive timer calculations. The tests also simulated a synchronous 10055 and verified one error callback, socket cleanup and propagation of an unrelated error. No external server was contacted during these tests. They do not establish a long-term crash rate or rule out other socket leaks.
+
+### Graphics
 
 In one local XNA test, a separate process created **560 instances across four game effect classes** with the original and patched libraries. The patch reduced the increase in private memory by about **30%** in this test. Hardware, drivers and workload can affect the results.
 
@@ -91,7 +109,9 @@ In one local XNA test, a separate process created **560 instances across four ga
 
 These measurements cover effect creation only. They cannot predict total campaign memory usage or the frequency of crashes.
 
-To reproduce the tests, close the game and run `.\Patch.ps1 Test`. The script rebuilds the tools and uses copies of the game files under `.local`. Test copies can take up disk space. Keep the active backup intact.
+### Run the tests
+
+Close the game and run `.\Patch.ps1 Test`. The script rebuilds the tools and uses copies of the game files under `.local`. Test copies can take up disk space. Keep the active backup intact.
 
 The suite checks independent parameters, resource disposal, offline avatar loading, level resets, multiplayer preloading with a simulated profile, both supported executables, rejection of unknown files and rollback after a locked DLL. Expected failures appear during the rejection tests. A successful run ends with `ALL TESTS PASSED`.
 

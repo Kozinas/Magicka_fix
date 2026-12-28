@@ -8,7 +8,10 @@ namespace MagickaFix.Build
     internal static class Installer
     {
         // Install the runtime first and the executable last. Restore in reverse order.
-        static readonly string[] Files = { Rewrite.Runtime, Rewrite.Animation, Rewrite.Render, Rewrite.Exe };
+        static readonly string[] Legacy = { Rewrite.Runtime, Rewrite.Animation, Rewrite.Render, Rewrite.Exe };
+        static readonly string[] Current = { Rewrite.Runtime, Rewrite.Animation, Rewrite.Render,
+            Rewrite.Api, Rewrite.Transport, Rewrite.Exe };
+        static string[] Files = Current;
         static string game, local, active, backup;
         static string Live(string name) { return Path.Combine(game, name); }
         static string Before(string name) { return Path.Combine(backup, "original", name); }
@@ -41,13 +44,24 @@ namespace MagickaFix.Build
             backup = Path.Combine(local, "backups", Guid.ParseExact(id, "N").ToString("N"));
         }
 
+        static void SelectBackupFormat()
+        {
+            // The previous release stored four checksums and no GameSparks files.
+            // Never interpret a truncated new manifest as a legacy installation.
+            var manifest = File.ReadAllLines(Path.Combine(backup, "sha256.txt"));
+            if (manifest.Length != Legacy.Length) return;
+            foreach (string name in new[] { Rewrite.Api, Rewrite.Transport })
+                Require(!File.Exists(Before(name)) && !File.Exists(After(name)), "Truncated backup manifest.");
+            Files = Legacy;
+        }
+
         // Only fixed names are used. The saved checksums protect against accidental
         // changes to a backup, partial Steam updates and a second mod overwriting a file.
         static void VerifyBackup()
         {
             var expected = File.ReadAllLines(Path.Combine(backup, "sha256.txt"));
             Require(expected.Length == Files.Length, "Incomplete backup manifest.");
-            foreach (string name in Rewrite.Originals)
+            foreach (string name in Files.Where(n => n != Rewrite.Runtime))
                 Rewrite.CheckSource(name, Rewrite.Hash(Before(name)));
             Require(!File.Exists(Before(Rewrite.Runtime)), "Invalid backup state.");
             for (int i = 0; i < Files.Length; i++)
@@ -130,7 +144,7 @@ namespace MagickaFix.Build
                 Restore();
                 throw;
             }
-            Console.WriteLine("Installed, verified and LAA enabled. Backup: " + original);
+            Console.WriteLine("Memory and GameSparks fixes installed and verified. LAA enabled. Backup: " + original);
         }
 
         static int Main(string[] args)
@@ -146,12 +160,25 @@ namespace MagickaFix.Build
                 if (File.Exists(active))
                 {
                     SetBackup(File.ReadAllText(active));
+                    SelectBackupFormat();
                     if (action == "restore") Restore();
                     else
                     {
                         CheckKnownFiles();
                         Require(Installed(), "Partial installation. Run Restore before reapplying.");
-                        Console.WriteLine("Installed and verified. LAA enabled. Backup: " + Before(""));
+                        if (Files == Legacy && action == "install")
+                        {
+                            // Reject other SDK versions before changing a working installation.
+                            foreach (string name in new[] { Rewrite.Api, Rewrite.Transport })
+                                Rewrite.CheckSource(name, Rewrite.Hash(Live(name)));
+                            Restore();
+                            Files = Current;
+                            Install();
+                        }
+                        else if (Files == Legacy)
+                            Console.WriteLine("Verified memory fix only. Run Install to add the GameSparks fix.");
+                        else
+                            Console.WriteLine("Memory and GameSparks fixes verified. LAA enabled. Backup: " + Before(""));
                     }
                 }
                 else if (action == "install") Install();

@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $game = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $PSScriptRoot '.local\bin'
+$bin = Join-Path $PSScriptRoot '.local\bin-v2'
 $installer = Join-Path $bin 'Installer.exe'
 $runtime = Join-Path $bin 'MagickaFix.dll'
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework\v3.5\csc.exe'
@@ -32,13 +32,13 @@ function Build-MagickaFix {
     if (-not $xna) { throw 'Install the XNA 3.1 runtime supplied with Magicka.' }
     [void][IO.Directory]::CreateDirectory($bin)
     Copy-Item -LiteralPath $CecilPath -Destination "$bin\Mono.Cecil.dll" -Force
-    & $compiler /nologo /warnaserror+ /platform:x86 /target:library /optimize+ "/r:$xna" "/out:$runtime" "$PSScriptRoot\src\Runtime.cs"
+    & $compiler /nologo /warnaserror+ /platform:x86 /target:library /optimize+ "/r:$xna" "/out:$runtime" "$PSScriptRoot\src\Runtime.cs" "$PSScriptRoot\src\Reconnect.cs"
     if ($LASTEXITCODE) { throw 'Runtime compilation failed.' }
     & "$framework\csc.exe" /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$framework\netstandard.dll" "/r:$bin\Mono.Cecil.dll" "/out:$installer" "$PSScriptRoot\src\Rewrite.cs" "$PSScriptRoot\src\Installer.cs"
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
     if ($Action -eq 'Test') {
-        foreach ($suite in 'Avatars','Effects') {
-            & $compiler /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$xna" "/out:$bin\$suite.exe" "$PSScriptRoot\tests\$suite.cs"
+        foreach ($suite in 'Avatars','Effects','Network') {
+            & $compiler /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$xna" "/r:$runtime" "/out:$bin\$suite.exe" "$PSScriptRoot\tests\$suite.cs"
             if ($LASTEXITCODE) { throw "$suite compilation failed." }
         }
     }
