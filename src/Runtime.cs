@@ -56,40 +56,109 @@ namespace MagickaFix
             }
         }
 
-        // XNA 3.1 retains every IDisposable read with a null tracking callback until
-        // the shared manager shuts down, including levels the game has released.
-        // Keep the framework's ownership of anything still live or unfamiliar.
-        private static bool DisposedGraphicsObject(IDisposable item)
+        // XNA's default ReadAsset callback appends to one list for the entire
+        // content manager. Keep that behavior, including for failed loads.
+        // Each nested external asset gets its own callback and reference count.
+        private sealed class AssetRead
         {
-            GraphicsResource resource = item as GraphicsResource;
-            if (resource != null) return resource.IsDisposed;
-            Effect effect = item as Effect;
-            if (effect != null) return effect.IsDisposed;
-            VertexDeclaration declaration = item as VertexDeclaration;
-            return declaration != null && declaration.IsDisposed;
+            internal List<IDisposable> Tracked;
+            internal List<IDisposable> Mesh;
+
+            internal void Record(IDisposable item)
+            {
+                Tracked.Add(item);
+                if (item is Effect || item is VertexBuffer || item is IndexBuffer ||
+                    item is VertexDeclaration)
+                {
+                    if (Mesh == null) Mesh = new List<IDisposable>();
+                    Mesh.Add(item);
+                }
+            }
         }
 
-        public static void ForgetReleasedLevel(ContentManager owner, IDisposable level, IDisposable model)
+        private static List<IDisposable> TrackingList(ContentManager owner)
         {
-            // Called only after the last reference and a successful LevelModel.Dispose.
-            // Both model finalizers just repeat Dispose on the same resources.
-            List<IDisposable> tracked;
             try
             {
                 var field = typeof(ContentManager).GetField("disposableAssets",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                if (field == null) return;
-                tracked = field.GetValue(owner) as List<IDisposable>;
+                return field == null ? null : field.GetValue(owner) as List<IDisposable>;
             }
-            catch (MemberAccessException) { return; }
-            catch (System.Security.SecurityException) { return; }
-            if (tracked == null) return;
+            catch (MemberAccessException) { return null; }
+            catch (System.Security.SecurityException) { return null; }
+        }
+
+        public static Action<IDisposable> RecordAsset(ContentManager owner, out object record)
+        {
+            record = null;
+            var tracked = TrackingList(owner);
+            if (tracked == null) return null;
+            var read = new AssetRead();
+            read.Tracked = tracked;
+            record = read;
+            return read.Record;
+        }
+
+        // Some XNA wrappers compare native handles, which may already be released.
+        private sealed class Identity : IEqualityComparer<IDisposable>
+        {
+            public bool Equals(IDisposable a, IDisposable b) { return ReferenceEquals(a, b); }
+            public int GetHashCode(IDisposable item)
+            {
+                return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item);
+            }
+        }
+
+        private static HashSet<IDisposable> Pending(ref object pending)
+        {
+            if (pending == null) pending = new HashSet<IDisposable>(new Identity());
+            return (HashSet<IDisposable>)pending;
+        }
+
+        public static void ForgetReleasedLevel(ref object pending, IDisposable level, IDisposable model)
+        {
+            // The game has just disposed both. Their finalizers repeat Dispose.
             GC.SuppressFinalize(level);
-            if (model != null) GC.SuppressFinalize(model);
+            Pending(ref pending).Add(level);
+            if (model == null) return;
+            GC.SuppressFinalize(model);
+            Pending(ref pending).Add(model);
+        }
+
+        public static void ReleaseAsset(object asset, object record, ref object pending)
+        {
+            var read = record as AssetRead;
+            if (read == null || asset == null) return;
+            string type = asset.GetType().FullName;
+            if (type == "XNAnimation.SkinnedModel")
+            {
+                // Dec has already called Dispose. This finalizer also repeats it.
+                GC.SuppressFinalize(asset);
+                Pending(ref pending).Add((IDisposable)asset);
+            }
+            else if (!(asset is Model) && type != "Magicka.Levels.LevelModel") return;
+
+            // Only untrack the original inline mesh data after the last owner.
+            // Leave external textures and later replacements alone. In particular,
+            // do not dispose a live resource still referenced by a renderer.
+            if (read.Mesh != null) Pending(ref pending).UnionWith(read.Mesh);
+        }
+
+        public static void FinishUnload(ContentManager owner, ref object pending)
+        {
+            var released = pending as HashSet<IDisposable>;
+            pending = null;
+            var tracked = TrackingList(owner);
+            if (tracked == null) return;
             tracked.RemoveAll(delegate(IDisposable item)
             {
-                return ReferenceEquals(item, level) || (model != null && ReferenceEquals(item, model)) ||
-                    DisposedGraphicsObject(item);
+                if (released != null && released.Contains(item)) return true;
+                GraphicsResource resource = item as GraphicsResource;
+                if (resource != null) return resource.IsDisposed;
+                Effect effect = item as Effect;
+                if (effect != null) return effect.IsDisposed;
+                VertexDeclaration declaration = item as VertexDeclaration;
+                return declaration != null && declaration.IsDisposed;
             });
         }
 

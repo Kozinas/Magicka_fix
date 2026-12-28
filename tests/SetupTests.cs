@@ -181,14 +181,15 @@ internal static class SetupTests
         string marker = Path.Combine(local, "active.txt");
         string previous = File.ReadAllText(marker);
         InstallFromWindow(game, "Update patch");
-        Assert(tool.Inspect() == InstallState.Current && tool.Execute("status").Contains("Co-op hooks verified"),
-            "Upgraded installation lacks co-op fixes");
+        Assert(tool.Inspect() == InstallState.Current && tool.Execute("status").Contains("Co-op hooks verified") &&
+            Rewrite.HasModelCleanup(Path.Combine(game, Rewrite.Exe)),
+            "Upgraded installation lacks co-op or model cleanup hooks");
         Assert(File.ReadAllText(marker) != previous &&
             Directory.Exists(Path.Combine(local, "backups", previous, "original")), "Previous backup lost");
         tool.Execute("restore");
         Assert(Hashes(source).SequenceEqual(Hashes(game)) && !File.Exists(Path.Combine(game, Rewrite.Runtime)),
             "Upgrade restoration mismatch");
-        Console.WriteLine("PASS: GUI upgrade from v1.0.0, co-op checks, previous backup and exact restoration");
+        Console.WriteLine("PASS: GUI upgrade, model cleanup and co-op checks, previous backup and exact restoration");
     }
 
     [STAThread]
@@ -199,9 +200,11 @@ internal static class SetupTests
             Setup.Initialize();
             var root = Path.GetFullPath(args[0]);
             var game = Path.Combine(root, "Second library", "steamapps", "common", "Magicka");
-            if (args.Length == 4 && args[3] == "current")
+            if (args.Length == 4 && args[3] == "upgrade")
             {
+                CheckUpgrade(game, args[1]);
                 var existing = new Installer(game);
+                existing.Execute("install");
                 Assert(existing.Inspect() == InstallState.Current, "Installation should be current");
                 var before = Hashes(game);
                 var runtime = Rewrite.Hash(Path.Combine(game, Rewrite.Runtime));
@@ -210,9 +213,8 @@ internal static class SetupTests
                     "Launching changed the installed files");
                 existing.Execute("restore");
                 Assert(Hashes(args[1]).SequenceEqual(Hashes(game)), "Existing installation restore mismatch");
-                Console.WriteLine("PASS: existing co-op patch works without repatching");
+                Console.WriteLine("PASS: current patch works without repatching");
             }
-            if (args.Length == 4 && args[3] == "upgrade") CheckUpgrade(game, args[1]);
             string steam = Path.Combine(root, "Steam");
             Console.WriteLine("Detected local Steam game: " + (GameLocation.Find() != null));
             Assert(GameLocation.InSteam(steam) == game, "Secondary Steam library with spaces");

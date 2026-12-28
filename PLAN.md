@@ -122,3 +122,16 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Test recovery, cancellation, rollback, and refusal to overwrite unrecognized files on copies.
 - [x] Verify the packaged installer and update the player guide.
 - [x] Publish [v1.0.3](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.3) and verify both public downloads. The downloaded EXE matched the tested installer byte for byte and the SHA-256 file matched the manifest.
+
+## Chapter 3 transitions and D3DX9 address pressure
+
+- [x] Match the single-player crash to the Highlands village transition and reproduce the native fault with both original and v1.0.3 effect constructors.
+- [x] Measure resource retention after loading and unloading real level and character models on copies.
+- [x] Test a targeted fix under low-address pressure while preserving the executable flag, shader variants and independent effect parameters.
+- [x] Run ownership, disposal, repeat-load, upgrade and rollback checks on isolated installations.
+- [x] Document the results and remaining limits in English.
+- [x] Repeat the stress check with the packaged build and record the separate failure case with all effects live.
+- [x] Build v1.0.4 and verify the installed files locally without starting the game. Confirm the original backup, saves, settings, Steam libraries and system DirectX file are intact.
+- [ ] Publish v1.0.4 and compare both downloads with the tested build.
+- [ ] Verify the transition after a long live campaign session.
+- [ ] Address the separate D3DX9 failure when live effects exhaust low addresses.

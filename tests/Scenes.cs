@@ -44,6 +44,60 @@ class Scenes : IServiceProvider
         return new WeakReference(level);
     }
 
+    // Keep a plain XNA model and a skinned model across a real level unload.
+    // Effects on ordinary models can still be in use by the renderer.
+    static WeakReference[] Highlands(ContentManager scene, ContentManager other,
+                                      List<IDisposable> tracked, MethodInfo reset, string root)
+    {
+        string village = Path.Combine(root, @"Levels\Highlands\hl_s5BF");
+        string plain = Path.Combine(root, @"Models\Characters\gib_generic01");
+        string animated = Path.Combine(root, @"Models\Characters\Human\villager_male01_0");
+        reset.Invoke(null, null);
+        scene.Load<object>(Path.Combine(root, @"Levels\Highlands\hl_s4"));
+        scene.Unload();
+        Assert(tracked.Count == 0, "Ruins left stale resources");
+        reset.Invoke(null, null);
+        scene.Load<object>(village);
+        var model = (Model)scene.Load<object>(plain);
+        object character = scene.Load<object>(animated);
+        Assert(ReferenceEquals(model, other.Load<object>(plain)), "Plain model cache miss");
+        Assert(ReferenceEquals(character, other.Load<object>(animated)), "Character cache miss");
+        var mesh = model.Meshes[0];
+        var effect = mesh.MeshParts[0].Effect;
+        Effect skinned = tracked.Find(delegate(IDisposable item)
+        {
+            return item.GetType().FullName == "XNAnimation.Effects.SkinnedModelBasicEffect";
+        }) as Effect;
+        Assert(skinned != null && tracked.Contains(effect), "Missing mesh effects");
+        scene.Unload();
+        Assert(tracked.Contains(effect) && tracked.Contains(skinned) && !effect.IsDisposed &&
+               !skinned.IsDisposed && !mesh.VertexBuffer.IsDisposed && !mesh.IndexBuffer.IsDisposed,
+               "First owner invalidated shared meshes");
+        Assert(skinned.Techniques.Count > 0 && effect.Techniques.Count > 0, "Shared effects unavailable");
+        other.Unload();
+        Assert(skinned.IsDisposed && tracked.Count == 0, "Model tracking leak after last owner");
+        Assert(!effect.IsDisposed && !mesh.VertexBuffer.IsDisposed, "Disposed a borrowed model");
+        reset.Invoke(null, null);
+        return new WeakReference[] { new WeakReference(model), new WeakReference(character),
+            new WeakReference(effect), new WeakReference(mesh.VertexBuffer), new WeakReference(skinned) };
+    }
+
+    static void CheckFallback(GraphicsDevice device, ContentManager owner, List<IDisposable> tracked)
+    {
+        // Simulate a reader that failed after registering its first resource.
+        object record, pending = null;
+        var add = MagickaFix.Runtime.RecordAsset(owner, out record);
+        using (var borrowed = new BasicEffect(device, null))
+        {
+            add(borrowed);
+            MagickaFix.Runtime.ReleaseAsset(new object(), record, ref pending);
+            MagickaFix.Runtime.FinishUnload(owner, ref pending);
+            Assert(tracked.Contains(borrowed) && !borrowed.IsDisposed, "Removed an unfamiliar asset");
+        }
+        MagickaFix.Runtime.FinishUnload(owner, ref pending);
+        Assert(tracked.Count == 0, "Disposed test resource retained");
+    }
+
     void Test(GraphicsDevice device, string gamePath)
     {
         manager = (GraphicsDeviceManager)Blank(typeof(GraphicsDeviceManager));
@@ -83,9 +137,21 @@ class Scenes : IServiceProvider
                     old = current;
                 }
                 reset.Invoke(null, null);
+                CheckFallback(device, common, tracked);
+                var animation = Assembly.LoadFrom(Path.GetFullPath("XNAnimation.dll"))
+                    .GetType("XNAnimation.Effects.SkinnedModelBasicEffect", true);
+                animation.GetField("DefaultEffectPool", All).SetValue(null, pool);
+                for (int i = 0; i < 4; i++)
+                {
+                    var oldMeshes = Highlands(first, second, tracked, reset, root);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    foreach (var weak in oldMeshes) Assert(!weak.IsAlive, "A released model is still rooted");
+                }
             }
         }
-        Console.WriteLine("Scenes OK: shared ownership, final disposal, repeated loads and collection");
+        Console.WriteLine("Scenes OK: Havindr and Highlands ownership, mesh release, fallback and collection");
     }
 
     [STAThread]

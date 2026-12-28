@@ -186,7 +186,8 @@ namespace MagickaFix.Build
             if (!Installed()) return InstallState.Partial;
             if (Files == Legacy || !Rewrite.HasSocketCleanup(After(Rewrite.Transport)) ||
                 !Rewrite.HasDisplay(After(Rewrite.Exe)) ||
-                !Rewrite.HasCoopFixes(After(Rewrite.Exe))) return InstallState.Earlier;
+                !Rewrite.HasCoopFixes(After(Rewrite.Exe)) ||
+                !Rewrite.HasModelCleanup(After(Rewrite.Exe))) return InstallState.Earlier;
             return InstallState.Current;
         }
 
@@ -220,7 +221,7 @@ namespace MagickaFix.Build
                 return "Patch incomplete. Known files verified. Run Install to reapply or Restore to remove the patch.";
             if (state == InstallState.Earlier)
                 return "Verified an earlier patch. Run Install to update.";
-            return "Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Co-op hooks verified. Backup: " + Before("");
+            return "Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Co-op hooks verified. Model cleanup verified. Backup: " + Before("");
         }
 
         static int Main(string[] args)

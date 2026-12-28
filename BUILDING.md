@@ -31,11 +31,19 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 
 The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
 
-Pass the [v1.0.2 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.2/MagickaFix-Setup.exe) to verify that a complete v1.0.2 installation needs no changes.
+The suite accepts the published installers from v1.0.0 through v1.0.3 for [upgrade tests](#automated-co-op-checks).
 
-```powershell
-.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.2\MagickaFix-Setup.exe
-```
+### Chapter 3 model cleanup
+
+The shared content manager counts references to each asset. XNA also keeps a list of objects created while reading an XNB file. The game can release its last reference while this second list still keeps the model's buffers and effects alive.
+
+The patch records inline mesh resources separately for each read. When the last owner unloads, it removes those entries from XNA's list. The game still disposes skinned models and level models. Plain model buffers held by other code remain usable. Unloading a scene leaves external textures under their own reference counts. The patch neither forces garbage collection nor changes DirectX, shaders or graphics settings.
+
+A separate x86 XNA test loaded the Highlands ruins, village and 30 model references from 15 village spawn types. After six load and unload cycles with collection for measurement, v1.0.3 retained 569 XNA entries. The candidate retained zero after each unload. In another test, after two warm-up cycles the harness reserved address ranges in its own process, leaving a 16 MiB budget below 2 GiB. With no forced collection during the measured cycles, v1.0.3 failed on cycle four and the first candidate completed 26 cycles including warm-up. A separate run with files installed by the packaged v1.0.4 EXE completed 40 cycles including warm-up. These figures come from an isolated asset loader. They do not establish a safe memory threshold or guarantee that a long campaign will complete.
+
+A control kept all effects alive and repeatedly constructed SkinnedModelBasicEffect instances. With the same four initial effects, v1.0.4 created 160 more with a 128 MiB low-address budget. At 16 MiB it still failed after 24 with an invalid read at d3dx9_31.dll offset 0xFC0AD, matching v1.0.3. Model cleanup cannot recover memory belonging to live objects or change how DirectX interprets addresses.
+
+To check the actual transition, play from earlier in Chapter 3 into the ruins and enter the village. Record session duration, whether the village loads and whether character models, water and effects render correctly. Repeat from the saved checkpoint in a new process if necessary. Keep the original save and dumps private.
 
 ### Automated co-op checks
 
@@ -44,16 +52,18 @@ The runtime suite runs the following tests on patched copies without joining a S
 | Test | What it checks | Limits |
 | --- | --- | --- |
 | [Avatars.cs](tests/Avatars.cs) | Default robe preload, lookup by name and ID, cache reset and unknown IDs in offline, host and client states | Uses a synthetic profile and content manager. |
-| [Scenes.cs](tests/Scenes.cs) | Two owners share a real level. Its effects survive the first unload and the previous level becomes collectible after the last owner releases it. | Alternates two Havindr levels over four cycles. The ten-cycle measurements in the README came from a separate comparison. |
+| [Scenes.cs](tests/Scenes.cs) | Two owners share a level, a plain model and a skinned model. Check live references after the first unload and collection after the last one. Check unknown resource handling. | Four Havindr cycles and four Highlands transitions with two representative models. The larger comparisons used separate test processes. |
 | [ClientSync.cs](tests/ClientSync.cs) | The real empty-queue wait stays active until client replacement, disposal or shutdown is signalled. The x86 runtime compiles the modified menu and exit methods. | Simulates session changes and flags. It does not run the full Steam disconnect or menu flow. |
 
-To test the upgrade, pass a copy of the [published v1.0.0 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe). The test checks its SHA-256, installs the old version on a disposable copy, clicks **Update patch** in the new version and checks the co-op hooks, previous backup and restoration hashes. Repeat with the [v1.0.1 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe) to verify that the current patch stays intact. Each run also tests a clean installation.
+Use a copy of a [published installer](https://github.com/Kozinas/Magicka_fix/releases) to test an upgrade. The test checks its SHA-256, installs it on a disposable copy, clicks **Update patch** in the new version, and checks the model cleanup and co-op hooks, previous backup and restoration hashes. It also checks a repeated installation of the current build and a clean installation.
 
 The GUI suite injects a substitute for the Windows shell call. It checks the exact Steam URI, automatic window closure, and retry after a failed request. It does not start Magicka or Steam.
 
 ```powershell
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.0\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.1\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.2\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.3\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

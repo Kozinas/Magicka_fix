@@ -286,18 +286,53 @@ namespace MagickaFix.Build
             }
         }
 
+        internal static bool HasModelCleanup(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+            {
+                var release = ReleaseAsset(mod);
+                var common = release.DeclaringType;
+                return Method(common, "Load").Body.Instructions
+                        .Count(i => Calls(i, "MagickaFix.Runtime", "RecordAsset")) == 1 &&
+                    release.Body.Instructions.Count(i => Calls(i, "MagickaFix.Runtime", "ReleaseAsset")) == 1 &&
+                    Method(common, "Unload").Body.Instructions
+                        .Count(i => Calls(i, "MagickaFix.Runtime", "FinishUnload")) == 1;
+            }
+        }
+
         private static void AttachLevelCleanup(ModuleDefinition mod, TypeDefinition runtime)
         {
-            // Dec releases children first and calls Dispose only at reference count zero.
-            // Insert on the fall-through edge of the call. Keep the original branch
-            // around Dispose for non-disposable assets and the early return for shared ones.
-            var body = ReleaseAsset(mod).Body;
+            var release = ReleaseAsset(mod);
+            var common = release.DeclaringType;
+            var entry = common.NestedTypes.Single(t => t.Name == "ReferencedAsset");
+            var record = new FieldDefinition("magickaFixRead", FieldAttributes.Assembly, mod.TypeSystem.Object);
+            var pending = new FieldDefinition("magickaFixReleased", FieldAttributes.Private, mod.TypeSystem.Object);
+            entry.Fields.Add(record);
+            common.Fields.Add(pending);
+
+            // Give each XNB its own recording callback. Cache hits do not start a new read.
+            var load = Method(common, "Load").Body;
+            var read = load.Instructions.Single(i =>
+                Calls(i, "Microsoft.Xna.Framework.Content.ContentManager", "ReadAsset"));
+            Require(read.Previous.OpCode == OpCodes.Ldnull && load.Variables[0].VariableType == entry,
+                "Unexpected shared asset reader.");
+            var reader = load.GetILProcessor();
+            read.Previous.OpCode = OpCodes.Ldarg_0;
+            reader.InsertBefore(read, reader.Create(OpCodes.Ldloc_0));
+            reader.InsertBefore(read, reader.Create(OpCodes.Ldflda, record));
+            reader.InsertBefore(read, reader.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "RecordAsset"))));
+
+            // Dec releases children first. Both paths at count zero (including plain
+            // XNA Model without IDisposable) join just before the dictionary removal.
+            var body = release.Body;
             var dispose = body.Instructions.Single(i => i.OpCode == OpCodes.Callvirt &&
                 Calls(i, "System.IDisposable", "Dispose"));
             var asset = dispose.Previous.Previous;
+            var skip = body.Instructions.Single(i => i.Operand == dispose.Next);
             Require(dispose.Previous.OpCode == OpCodes.Isinst && asset.OpCode == OpCodes.Ldfld &&
                 ((FieldReference)asset.Operand).Name == "Asset" && asset.Previous.OpCode == OpCodes.Ldarg_1 &&
-                dispose.Next.OpCode == OpCodes.Ldarg_0, "Unexpected shared asset disposal.");
+                dispose.Next.OpCode == OpCodes.Ldarg_0 && skip.OpCode == OpCodes.Brfalse_S,
+                "Unexpected shared asset disposal.");
             var level = mod.GetType("Magicka.Levels.LevelModel");
             var model = Method(level, "get_Model");
             Require(model.ReturnType.FullName == "PolygonHead.Models.BiTreeModel", "Unexpected level model.");
@@ -307,17 +342,38 @@ namespace MagickaFix.Build
                 if (i.OpCode == OpCodes.Brtrue_S) i.OpCode = OpCodes.Brtrue;
             var il = body.GetILProcessor();
             var next = dispose.Next;
+            var join = il.Create(OpCodes.Ldarg_1);
+            skip.Operand = join;
             il.InsertBefore(next, il.Create(OpCodes.Ldarg_1));
             il.InsertBefore(next, il.Create(OpCodes.Ldfld, (FieldReference)asset.Operand));
             il.InsertBefore(next, il.Create(OpCodes.Isinst, level));
             il.InsertBefore(next, il.Create(OpCodes.Stloc, local));
             il.InsertBefore(next, il.Create(OpCodes.Ldloc, local));
-            il.InsertBefore(next, il.Create(OpCodes.Brfalse, next));
+            il.InsertBefore(next, il.Create(OpCodes.Brfalse, join));
             il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(next, il.Create(OpCodes.Ldflda, pending));
             il.InsertBefore(next, il.Create(OpCodes.Ldloc, local));
             il.InsertBefore(next, il.Create(OpCodes.Ldloc, local));
             il.InsertBefore(next, il.Create(OpCodes.Callvirt, model));
             il.InsertBefore(next, il.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "ForgetReleasedLevel"))));
+            il.InsertBefore(next, join);
+            il.InsertBefore(next, il.Create(OpCodes.Ldfld, (FieldReference)asset.Operand));
+            il.InsertBefore(next, il.Create(OpCodes.Ldarg_1));
+            il.InsertBefore(next, il.Create(OpCodes.Ldfld, record));
+            il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(next, il.Create(OpCodes.Ldflda, pending));
+            il.InsertBefore(next, il.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "ReleaseAsset"))));
+
+            // Sweep once per unload, after all recursive decrements have completed.
+            var unload = Method(common, "Unload").Body;
+            var end = unload.Instructions.Single(i => i.OpCode == OpCodes.Ret);
+            Require(end.Next == null, "Unexpected shared unload return.");
+            var done = unload.GetILProcessor();
+            end.OpCode = OpCodes.Ldarg_0;
+            done.Append(done.Create(OpCodes.Ldarg_0));
+            done.Append(done.Create(OpCodes.Ldflda, pending));
+            done.Append(done.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "FinishUnload"))));
+            done.Append(done.Create(OpCodes.Ret));
         }
 
         internal static bool HasDisplay(string file)
@@ -501,6 +557,7 @@ namespace MagickaFix.Build
                         Require(CheckLaa(path, false), "LAA verification failed.");
                         Require(HasDisplay(path), "Display hook verification failed.");
                         Require(HasCoopFixes(path), "Co-op hook verification failed.");
+                        Require(HasModelCleanup(path), "Model cleanup verification failed.");
                     }
                     if (name == Transport)
                         Require(HasSocketCleanup(path), "Socket cleanup verification failed.");

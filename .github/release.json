@@ -1,13 +1,13 @@
 {
-  "tag": "v1.0.3",
-  "sha256": "263a724504a79aad7e0a3e38a87e6c519fb80094f2e8adf390d432cf6c307f09",
+  "tag": "v1.0.4",
+  "sha256": "cad6302c0c5aeba337c3d020988b42efc268ef8e8c09094cd6076dd8fb19b5ae",
   "notes": [
-    "### Steam verification recovery in v1.0.3",
+    "### Model cleanup in v1.0.4",
     "",
-    "- After Steam restores supported game files, open the installer and choose **Install patch** when you see **Ready to reinstall**. No manual cleanup is needed.",
-    "- The installer recognizes the original Magicka executable with or without the 4 GB flag. Your old backup stays in place. The new backup preserves the executable Steam restored.",
-    "- Setup still refuses to overwrite unknown files or use a damaged backup.",
+    "- Choose **Update patch** if you have v1.0.0 through v1.0.3. The installer keeps your previous backup.",
+    "- Reduces memory use during level changes by releasing stale XNA references to model effects and buffers after the last owner unloads. Shared models stay available to other scenes.",
+    "- Keeps the 4 GB flag, graphics settings and shader quality unchanged. Includes the earlier co-op, window, connection and Steam verification fixes.",
     "",
-    "If your v1.0.1 or v1.0.2 installation still shows **Patched and verified**, you can keep playing. This update changes the installer only."
+    "The packaged build completed 40 load and unload cycles with Chapter 3 assets in an isolated XNA test under address pressure. A separate stress test with all effects still active reproduced a DirectX 9 crash. Long campaign and live co-op transitions still need verification."
   ]
 }
