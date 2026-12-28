@@ -1,6 +1,6 @@
 # Developer guide
 
-Players only need [the graphical installer](README.md). These instructions are for maintainers who want to audit the source or run tests.
+Players can use the [published Windows installer](README.md#install-in-three-steps). This guide covers building and testing the source on `main`, including the [unreleased co-op changes](README.md#unreleased-co-op-changes). Record the commit from `git rev-parse --short HEAD` with each test result. A local build can still display the previous release number.
 
 ## Build a single Windows executable
 
@@ -27,7 +27,32 @@ The GUI suite references the packaged EXE in an isolated Downloads directory. It
 
 For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` and `.\Patch.ps1 Restore`. Build first as described above. The CLI accepts an explicit `-CecilPath` or the `MAGICKA_CECIL` environment variable. Its status and backup checks use the same installer logic as the GUI.
 
+### Automated co-op checks
+
+The runtime suite runs the following tests on patched copies without joining a Steam lobby.
+
+| Test | What it checks | Limits |
+| --- | --- | --- |
+| [Avatars.cs](tests/Avatars.cs) | Default robe preload, lookup by name and ID, cache reset and unknown IDs in offline, host and client states | Uses a synthetic profile and content manager. |
+| [Scenes.cs](tests/Scenes.cs) | Two owners share a real level. Its effects survive the first unload and the previous level becomes collectible after the last owner releases it. | Alternates two Havindr levels over four cycles. The ten-cycle measurements in the README came from a separate comparison. |
+| [ClientSync.cs](tests/ClientSync.cs) | The real empty-queue wait stays active until client replacement, disposal or shutdown is signalled. The x86 runtime compiles the modified menu and exit methods. | Simulates session changes and flags. It does not run the full Steam disconnect or menu flow. |
+
+To check an upgrade, use a disposable copy with v1.0.0 installed and its matching backup. Confirm the development installer offers **Update patch**, apply it, then check the result with the newly built CLI. Status should include `Co-op hooks verified`. Restore and compare all five original files by SHA-256.
+
+### Live co-op checks
+
+Record each player's role, game build, patch commit and the chapter being tested. Use a stable test PC for each player. Stop if Windows becomes unresponsive.
+
+1. Host a campaign, join with a second player and change scenes several times. Record which player reaches the next scene and whether loading completes.
+2. Join a session in progress, select a different robe and revive a player. Verify the robe and equipment on both screens.
+3. Have the host leave during a transition. Check that the client can leave the old session, join a newly created lobby and return to the menu. Repeat with the client exiting the game instead of reconnecting.
+4. Confirm the client still waits for a connected host on a slow load. Record any difference between an orderly departure and an unexpected disconnect.
+
+Track the results in [PLAN.md](PLAN.md#client-recovery-after-losing-the-host). An orderly exit alone cannot verify recovery from a host crash.
+
 ## Publish an audited build
+
+A source push to `main` alone leaves the downloadable installer unchanged. The [release workflow](.github/workflows/release.yml) publishes a reviewed package when the release manifest or workflow changes on `main`, or when manually dispatched.
 
 1. Update the version in the setup sources, build, test and review the local executable. Verify the SHA-256 file matches those exact bytes.
 2. Commit the sources and documentation on a clean branch. Keep the runtime, game files and backup folders out of the source commit.

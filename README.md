@@ -1,8 +1,10 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.0 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
+
+**Looking for the co-op fixes?** The [co-op changes](#unreleased-co-op-changes) are currently available in the source code on `main` only. Running the v1.0.0 installer again will leave multiplayer loading and reconnection behavior unchanged.
 
 ## Install in three steps
 
@@ -43,7 +45,7 @@ Close Magicka and reopen the installer. Choose **Restore** and confirm to return
 
 Before a Steam update or file verification, restore the original files if possible. If Steam has already replaced some files, keep the backup and use **Copy details** to check what changed. Avoid copying an old executable over a new build. New builds need compatibility testing.
 
-## What the patch does
+## What v1.0.0 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -104,19 +106,35 @@ The XNA tests switch between desktop and smaller resolutions twice, check the ba
 
 ## Unreleased co-op changes
 
-The following changes are in the development build. The linked 1.0.0 installer still has the multiplayer behavior described above.
+Two host crashes returned `0x8007000E` while XNA was copying a graphics effect. One occurred during a scene change and the other while loading equipment for a player avatar. The development build reduces memory use in both paths.
 
-- The default wizard loads at startup. Other robes load when requested, including multiplayer requests by profile ID. The first request for a robe may pause briefly.
-- After the last owner releases a level, the patch removes the disposed level, its model and already disposed graphics objects from the XNA 3.1 tracking list. The patch leaves live resources in place.
-- A client waiting for an empty sync queue to receive a message can stop waiting when the client is disposed, another session replaces it or the game exits. Network menu navigation stops trying to pop a page when no previous page exists.
+| Situation | What changes on `main` |
+| --- | --- |
+| Loading a co-op game | The game preloads the default wizard. It loads other robes on first use, including requests by profile ID. The first use of a robe may briefly pause the game. |
+| Changing levels | Once the last owner releases a level, the patch removes stale XNA references to that level, its model and disposed graphics resources. Live resources stay available to other owners. |
+| Losing the host during loading | A client waiting for a sync message stops waiting when the game disposes or replaces that client, or begins shutting down. An active client still waits for its host. |
+| Returning to the lobby or leaving a session | Network menus stop trying to go back once there is no previous page. |
 
-In an isolated test with ten loads and unloads of the same Havindr level, version 1.0.0 retained 3,320 entries in the XNA list and used 18.8 MiB of managed memory after collection. The development build retained zero entries and used 2.2 MiB in that test. Separate tests checked two owners of a level, profile lookups and client cancellation without a live Steam session.
+In a separate XNA process, we loaded and unloaded the same Havindr level ten times. These figures cover the test process after garbage collection.
 
-Live co-op transitions, reconnecting after a host crash and exiting a disconnected game still need testing. These results do not establish a fix for every allocation failure or for a whole-PC freeze.
+| Measurement after ten cycles | v1.0.0 | Development build |
+| --- | ---: | ---: |
+| Entries left in the XNA tracking list | 3,320 | 0 |
+| Managed memory | 18.8 MiB | 2.2 MiB |
+
+**Pending [live co-op tests](BUILDING.md#live-co-op-checks)** include repeated scene changes, joining a new lobby after losing the host and exiting a disconnected game. The memory measurements cannot predict how often allocation failures will occur in a campaign. A reported whole-PC freeze remains undiagnosed.
 
 ## Report a problem
 
-Choose **Copy details** in the installer, review the text for personal information and [open an issue](https://github.com/Kozinas/Magicka_fix/issues/new). Include the Windows version and what you clicked. For a game crash, add the game mode, level and steps to reproduce it. **Do not post memory dumps, saves or game binaries publicly.**
+Choose **Copy details** in the installer, review the text for personal information and [open an issue](https://github.com/Kozinas/Magicka_fix/issues/new). Include your Windows version and the steps that led to the problem.
+
+For a co-op issue, include the following details for each affected player.
+
+- Host or client, patch version or source commit, chapter and location.
+- What happened during loading, reconnection or exit, including any error message.
+- Whether the other players stayed connected and whether Windows still responded.
+
+**Keep memory dumps, saves and game binaries private.**
 
 ## License
 

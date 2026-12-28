@@ -1,6 +1,6 @@
 # Magicka Fix project plan
 
-The goals are to reduce memory pressure during loading, prevent runaway GameSparks connection retries and support borderless play with the game's taskbar icon. The supported version is 1.10.4.2 for Windows, Steam build 4143032.
+The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses loading memory use, GameSparks retries, co-op session recovery and borderless display. The published installer is [v1.0.0](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0). The co-op changes below are in development.
 
 ## Investigation and implementation
 
@@ -8,7 +8,7 @@ The goals are to reduce memory pressure during loading, prevent runaway GameSpar
 - [x] Set up Git, configure the remote, exclude game and user files and add the MIT license.
 - [x] Compare XNA 3.1 effect construction with cloning. In an isolated test of 700 instances across five shader variants, the private memory increase fell from 189.0 MiB to 134.5 MiB.
 - [x] Cache templates for four effect classes. Separate entries by graphics device, shader byte array, compiler options and effect pool.
-- [x] Load additional player avatars on demand in offline games. Keep the original multiplayer preload behavior.
+- [x] In v1.0.0, load additional player avatars on demand in offline games. That release retains the original multiplayer preload behavior.
 - [x] Support both the original executable and a copy with only the Large Address Aware flag enabled. Verify the flag after patching.
 - [x] Implement file checks, backup, installation, status reporting and exact restoration.
 
@@ -89,3 +89,9 @@ The goals are to reduce memory pressure during loading, prevent runaway GameSpar
 - [x] Stop waiting when the client is disposed, replaced or the game is shutting down. Leave packet handling and normal synchronization unchanged.
 - [x] Bound network menu unwinding when there is no previous page.
 - [ ] Test reconnecting to a new lobby and exiting after a host disconnect in live co-op.
+
+## Co-op documentation and verification
+
+- [x] Distinguish the published installer from the development build in the player guide.
+- [x] Document automated coverage and the [live co-op checks](BUILDING.md#live-co-op-checks).
+- [x] Verify the documentation links and confirm the source update leaves the release manifest and tag unchanged.
