@@ -121,4 +121,4 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Reuse **Install patch** after Steam restores files. Keep **Restore** available and preserve the previous backup.
 - [x] Test recovery, cancellation, rollback, and refusal to overwrite unrecognized files on copies.
 - [x] Verify the packaged installer and update the player guide.
-- [ ] Publish v1.0.3 and verify both public downloads.
+- [x] Publish [v1.0.3](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.3) and verify both public downloads. The downloaded EXE matched the tested installer byte for byte and the SHA-256 file matched the manifest.
