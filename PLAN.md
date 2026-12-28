@@ -110,4 +110,6 @@ The public [v1.0.1 installer](https://github.com/Kozinas/Magicka_fix/releases/do
 - [x] Check the reported button against the running processes, taskbar menu and installer source. The previous version left its window open after launching Steam.
 - [x] Close setup when Windows accepts the Steam launch request. Keep it open with a retry option on failure.
 - [x] Exercise both outcomes without starting Steam or the game. Verify fresh installation, the v1.0.0 upgrade and recognition of an existing v1.0.1 patch.
-- [ ] Publish and verify the installer and checksum on GitHub.
+- [x] Publish [v1.0.2](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.2) and verify its downloadable installer and SHA-256 checksum against the tested build.
+
+The GUI tests exercised the Steam launch button with a simulated shell response. Automatic closure after a live Steam launch and the behavior of the Windows taskbar during a real game session remain unverified.
