@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $game = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $PSScriptRoot '.local\bin-v4'
+$bin = Join-Path $PSScriptRoot '.local\bin-v5'
 $installer = Join-Path $bin 'Installer.exe'
 $runtime = Join-Path $bin 'MagickaFix.dll'
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework\v3.5\csc.exe'
@@ -27,9 +27,9 @@ function Build-MagickaFix {
     if ($cecil.Name -ne 'Mono.Cecil' -or $cecil.Version -ne [Version]'0.11.5.0') {
         throw 'Expected Mono.Cecil 0.11.5.'
     }
-    $xna = Get-ChildItem -Path "$env:windir\assembly\GAC_32\Microsoft.Xna.Framework\3.1*\Microsoft.Xna.Framework.dll" |
+    $xna = Get-ChildItem -Path "$env:windir\assembly\GAC_32\Microsoft.Xna.Framework\3.1*\Microsoft.Xna.Framework.dll" -ErrorAction SilentlyContinue |
         Select-Object -First 1 -ExpandProperty FullName
-    $xnaGame = Get-ChildItem -Path "$env:windir\assembly\GAC_32\Microsoft.Xna.Framework.Game\3.1*\Microsoft.Xna.Framework.Game.dll" |
+    $xnaGame = Get-ChildItem -Path "$env:windir\assembly\GAC_32\Microsoft.Xna.Framework.Game\3.1*\Microsoft.Xna.Framework.Game.dll" -ErrorAction SilentlyContinue |
         Select-Object -First 1 -ExpandProperty FullName
     if (-not $xna -or -not $xnaGame) { throw 'Install the XNA 3.1 runtime supplied with Magicka.' }
     [void][IO.Directory]::CreateDirectory($bin)

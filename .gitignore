@@ -4,8 +4,15 @@
 !/.gitignore
 !/.gitattributes
 !/LICENSE
+!/THIRD-PARTY-NOTICES.txt
 !/README.md
 !/PLAN.md
+!/BUILDING.md
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/release.yml
 !/*.ps1
 !/src/
 !/tests/

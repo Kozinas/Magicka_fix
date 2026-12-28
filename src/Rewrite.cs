@@ -274,9 +274,16 @@ namespace MagickaFix.Build
 
         internal static void Stage(string source, string dest)
         {
-            var helper = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Runtime);
             foreach (string file in Originals) CheckSource(file, Hash(Path.Combine(source, file)));
-            File.Copy(helper, Path.Combine(dest, Runtime));
+            var helper = Path.Combine(dest, Runtime);
+            using (Stream payload = typeof(Rewrite).Assembly.GetManifestResourceStream(Runtime))
+            {
+                if (payload == null)
+                    File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Runtime), helper);
+                else
+                    using (var output = File.Open(helper, FileMode.CreateNew, FileAccess.Write))
+                        payload.CopyTo(output);
+            }
             using (var library = AssemblyDefinition.ReadAssembly(helper))
             using (var resolver = new DefaultAssemblyResolver())
             {

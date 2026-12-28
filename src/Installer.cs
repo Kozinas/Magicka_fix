@@ -5,46 +5,56 @@ using System.Linq;
 
 namespace MagickaFix.Build
 {
-    internal static class Installer
+    internal enum InstallState { Clean, Earlier, Current, Partial }
+
+    internal sealed class Installer
     {
         // Install the runtime first and the executable last. Restore in reverse order.
         static readonly string[] Legacy = { Rewrite.Runtime, Rewrite.Animation, Rewrite.Render, Rewrite.Exe };
         static readonly string[] Current = { Rewrite.Runtime, Rewrite.Animation, Rewrite.Render,
             Rewrite.Api, Rewrite.Transport, Rewrite.Exe };
-        static string[] Files = Current;
-        static string game, local, active, backup;
-        static string Live(string name) { return Path.Combine(game, name); }
-        static string Before(string name) { return Path.Combine(backup, "original", name); }
-        static string After(string name) { return Path.Combine(backup, "patched", name); }
+        string[] Files = Current;
+        readonly string game, local, active;
+        string backup;
 
-        static void Require(bool ok, string message)
+        internal Installer(string directory)
+        {
+            game = Path.GetFullPath(directory);
+            local = Path.Combine(game, "Magicka_fix", ".local");
+            active = Path.Combine(local, "active.txt");
+        }
+        string Live(string name) { return Path.Combine(game, name); }
+        string Before(string name) { return Path.Combine(backup, "original", name); }
+        string After(string name) { return Path.Combine(backup, "patched", name); }
+
+        void Require(bool ok, string message)
         {
             if (!ok) throw new InvalidOperationException(message);
         }
 
-        static void NotRunning()
+        void NotRunning()
         {
             Require(Process.GetProcessesByName("Magicka").Length == 0, "Close Magicka first.");
         }
 
-        static void CheckClean()
+        void CheckClean()
         {
             foreach (string name in Rewrite.Originals)
                 Rewrite.CheckSource(name, Rewrite.Hash(Live(name)));
             Require(!File.Exists(Live(Rewrite.Runtime)), "Unmanaged MagickaFix.dll found.");
         }
 
-        static string Fingerprint(string name)
+        string Fingerprint(string name)
         {
             return File.Exists(name) ? Rewrite.Hash(name) : "-";
         }
 
-        static void SetBackup(string id)
+        void SetBackup(string id)
         {
             backup = Path.Combine(local, "backups", Guid.ParseExact(id, "N").ToString("N"));
         }
 
-        static void SelectBackupFormat()
+        void SelectBackupFormat()
         {
             // The previous release stored four checksums and no GameSparks files.
             // Never interpret a truncated new manifest as a legacy installation.
@@ -57,7 +67,7 @@ namespace MagickaFix.Build
 
         // Only fixed names are used. The saved checksums protect against accidental
         // changes to a backup, partial Steam updates and a second mod overwriting a file.
-        static void VerifyBackup()
+        void VerifyBackup()
         {
             var expected = File.ReadAllLines(Path.Combine(backup, "sha256.txt"));
             Require(expected.Length == Files.Length, "Incomplete backup manifest.");
@@ -69,7 +79,7 @@ namespace MagickaFix.Build
             Require(Rewrite.CheckLaa(After(Rewrite.Exe), false), "Missing LAA flag.");
         }
 
-        static void CheckKnownFiles()
+        void CheckKnownFiles()
         {
             VerifyBackup();
             foreach (string name in Files)
@@ -80,12 +90,12 @@ namespace MagickaFix.Build
             }
         }
 
-        static bool Installed()
+        bool Installed()
         {
             return Files.All(name => Fingerprint(Live(name)) == Rewrite.Hash(After(name)));
         }
 
-        static void Replace(string name, bool install)
+        void Replace(string name, bool install)
         {
             string live = Live(name);
             string from = install ? Before(name) : After(name);
@@ -105,17 +115,16 @@ namespace MagickaFix.Build
             Require(Fingerprint(live) == desired, "Verification failed: " + name);
         }
 
-        static void Restore()
+        void Restore()
         {
             NotRunning();
             CheckKnownFiles();
             foreach (string name in Files.Reverse()) Replace(name, false);
             Require(Files.All(n => Fingerprint(Live(n)) == Fingerprint(Before(n))), "Restore incomplete.");
             File.Move(active, Path.Combine(backup, "restored.txt"));
-            Console.WriteLine("Restored and verified all original files.");
         }
 
-        static void Install()
+        void Install()
         {
             NotRunning();
             CheckClean();
@@ -144,56 +153,63 @@ namespace MagickaFix.Build
                 Restore();
                 throw;
             }
-            Console.WriteLine("Memory and GameSparks fixes installed and verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Backup: " + original);
+        }
+
+        internal InstallState Inspect()
+        {
+            Files = Current;
+            if (!File.Exists(active))
+            {
+                CheckClean();
+                return InstallState.Clean;
+            }
+            SetBackup(File.ReadAllText(active));
+            SelectBackupFormat();
+            CheckKnownFiles();
+            if (!Installed()) return InstallState.Partial;
+            if (Files == Legacy || !Rewrite.HasSocketCleanup(After(Rewrite.Transport)) ||
+                !Rewrite.HasDisplay(After(Rewrite.Exe))) return InstallState.Earlier;
+            return InstallState.Current;
+        }
+
+        internal string Execute(string action)
+        {
+            Require(action == "status" || action == "install" || action == "restore", "Unknown action.");
+            var state = Inspect();
+            if (action == "restore" && state != InstallState.Clean)
+            {
+                Restore();
+                return "Restored and verified all original files.";
+            }
+            Require(state != InstallState.Partial, "Partial installation. Run Restore before reapplying.");
+            if (action == "install" && state != InstallState.Current)
+            {
+                if (state == InstallState.Earlier)
+                {
+                    // Legacy backups did not cover the SDK. Check it before any changes.
+                    if (Files == Legacy)
+                        foreach (string name in new[] { Rewrite.Api, Rewrite.Transport })
+                            Rewrite.CheckSource(name, Rewrite.Hash(Live(name)));
+                    Restore();
+                    Files = Current;
+                }
+                Install();
+                Require(Inspect() == InstallState.Current, "Verification after installation failed.");
+                state = InstallState.Current;
+            }
+            if (state == InstallState.Clean)
+                return "Supported game, no active patch. LAA: " + Rewrite.CheckLaa(Live(Rewrite.Exe), false);
+            if (state == InstallState.Earlier)
+                return "Verified an earlier patch. Run Install to update.";
+            return "Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Backup: " + Before("");
         }
 
         static int Main(string[] args)
         {
             try
             {
-                Require(args.Length == 2, "Expected action and game directory.");
-                string action = args[0].ToLowerInvariant();
-                Require(action == "status" || action == "install" || action == "restore", "Unknown action.");
-                game = Path.GetFullPath(args[1]);
-                local = Path.Combine(game, "Magicka_fix", ".local");
-                active = Path.Combine(local, "active.txt");
-                if (File.Exists(active))
-                {
-                    SetBackup(File.ReadAllText(active));
-                    SelectBackupFormat();
-                    if (action == "restore") Restore();
-                    else
-                    {
-                        CheckKnownFiles();
-                        Require(Installed(), "Partial installation. Run Restore before reapplying.");
-                        bool needsSockets = Files == Legacy || !Rewrite.HasSocketCleanup(After(Rewrite.Transport));
-                        bool upgrade = needsSockets || !Rewrite.HasDisplay(After(Rewrite.Exe));
-                        if (upgrade && action == "install")
-                        {
-                            // The memory-only backup does not cover the two SDK files.
-                            if (Files == Legacy)
-                                foreach (string name in new[] { Rewrite.Api, Rewrite.Transport })
-                                    Rewrite.CheckSource(name, Rewrite.Hash(Live(name)));
-                            Restore();
-                            Files = Current;
-                            Install();
-                        }
-                        else if (Files == Legacy)
-                            Console.WriteLine("Verified memory fix only. Run Install to add the GameSparks and window fixes.");
-                        else if (needsSockets)
-                            Console.WriteLine("Verified memory and retry fixes. Run Install to add socket cleanup and window fixes.");
-                        else if (upgrade)
-                            Console.WriteLine("Verified memory and GameSparks fixes. Run Install to add window and icon fixes.");
-                        else
-                            Console.WriteLine("Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Backup: " + Before(""));
-                    }
-                }
-                else if (action == "install") Install();
-                else
-                {
-                    CheckClean();
-                    Console.WriteLine("Supported game, no active patch. LAA: " + Rewrite.CheckLaa(Live(Rewrite.Exe), false));
-                }
+                if (args.Length != 2) throw new ArgumentException("Expected action and game directory.");
+                Console.WriteLine(new Installer(args[1]).Execute(args[0].ToLowerInvariant()));
                 return 0;
             }
             catch (Exception e)

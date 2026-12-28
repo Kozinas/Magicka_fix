@@ -1,10 +1,47 @@
 # Magicka Fix
 
-An unofficial, open-source patch for **Magicka 1.10.4.2** on **64-bit Windows**. It reduces memory pressure during loading, fixes runaway GameSparks connection retries and supports borderless play at desktop resolution. The installer leaves saved graphics settings unchanged.
+[**Download MagickaFix-Setup.exe for Windows**](https://github.com/Kozinas/Magicka_fix/releases/latest/download/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes and checksum](https://github.com/Kozinas/Magicka_fix/releases/latest)
 
-The supported Steam build is **4143032**. The installer checks the SHA-256 hashes of all five game files it changes. It accepts the original files or an otherwise original installation with the 4 GB flag already enabled. It can also upgrade the earlier memory, retry and socket cleanup patches.
+An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**This patch is experimental.** The retry fix passed a live session beyond the previous crash window. The socket cleanup fix passed local disconnect tests using the game's SDK. Longer sessions, repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
+## Install in three steps
+
+1. **Close Magicka.** Download **MagickaFix-Setup.exe** using the link above. You can leave it in Downloads. The source archives on GitHub are for developers.
+2. **Double-click the installer.** It searches Steam libraries, including those on other drives. Check the folder shown. If needed, choose **Browse** and select `Magicka.exe`. To find it in Steam, open Magicka's **Manage** menu and choose **Browse local files**.
+3. **Select Install patch** or **Set up and install**. Complete any Microsoft prompts. When you see **Patched and verified**, select **Play on Steam**. Future launches work normally from Steam.
+
+The installer contains the patch runtime and Mono.Cecil. You do not need a console, PowerShell permissions, Visual Studio, a separate library download or a particular folder name. If you started with the older script instructions, close PowerShell and open the EXE. Leave any existing backups in place.
+
+**The installer is unsigned.** Windows may display a publisher warning. Get it from this repository's [Releases](https://github.com/Kozinas/Magicka_fix/releases) and follow the security policy on your PC. The release includes the SHA-256 checksum. No game binaries are distributed.
+
+## What the installer handles
+
+| What you see | What to do |
+| --- | --- |
+| **Compatible** | Choose **Install patch**. Setup backs up the original files, applies the changes and verifies the results. |
+| **Setup required** | Choose **Set up and install**. For an existing patch, choose **Set up now**. The installer checks the prerequisites again before continuing. |
+| **Update available** | Choose **Update patch**. Your previous backup is kept. |
+| **Magicka is running** | Exit the game and select **Check again**. Setup never closes the game. |
+| **Windows denied access** | Verify the game folder and the installer source. If allowed, select **Reopen as admin**. |
+| **Incomplete installation** | Choose **Restore files** before trying again. Setup checks the backup first. |
+| **File verification failed** | Use **Copy details** to identify the affected file. Check the Steam build and other mods. Setup refuses to overwrite unrecognized files. |
+
+### Windows components
+
+The installer runs on .NET Framework 4.8. The game needs .NET Framework 3.5 and XNA Framework 3.1. **If both are installed, the patch works offline.** Steam may still require a connection to start the game.
+
+- For missing .NET 3.5, setup opens Windows Features. On Windows 11 build 28000 or later it downloads the standalone installer from Microsoft.
+- For missing XNA 3.1, setup looks for the Microsoft installer supplied with Magicka first. If the local package is absent or unrecognized, setup downloads the verified package from Microsoft.
+- Windows may ask for permission, license acceptance, an internet connection or a restart. After a restart, reopen Magicka Fix. If Microsoft setup offers **Repair** for a missing component, use it.
+- The installer checks package hashes before it starts a downloaded file. It does not download game files, change execution policies or disable security tools.
+
+## Restore or update
+
+Close Magicka and reopen the installer. Choose **Restore** and confirm to return to the original game files, including any Large Address Aware flag that was present before patching. To check for an upgrade, download the latest installer and open it. An existing installation of the current patch will be verified.
+
+**Keep `Magicka_fix\.local` inside the game folder.** It holds the backups and installation record. The installer itself can be moved or downloaded again. Restoring the patch leaves your saves, graphics settings and shared Windows components in place.
+
+Before a Steam update or file verification, restore the original files if possible. If Steam has already replaced some files, keep the backup and use **Copy details** to check what changed. Avoid copying an old executable over a new build. New builds need compatibility testing.
 
 ## What the patch does
 
@@ -29,78 +66,11 @@ If the menu stays black, the game may still be using its saved fullscreen settin
 
 For a regular window at desktop resolution, add `-magicka-framed` to **Steam → Properties → General → Launch Options**. Remove it to enable automatic borderless mode again. Exclusive fullscreen remains available through the game menu. The taskbar fix works independently of the frame setting.
 
-## Installation
+## Compatibility and tests
 
-This repository contains source code. The PowerShell script builds the patch on your PC using your local copy of Magicka. It does not download or distribute game binaries.
+The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-### 1. Check the requirements
-
-- Windows PowerShell 5.1, .NET Framework 3.5 and 4.8 with their 32-bit C# compilers, and XNA Framework 3.1 as supplied with Magicka.
-- **Mono.Cecil 0.11.5** for the build. The script checks the TestPlatform extension in Visual Studio. If you already have the required version there, skip the manual setup below.
-- A Direct3D 9 graphics device for the optional graphics tests.
-
-**Without Visual Studio**, open [Mono.Cecil 0.11.5 on NuGet](https://www.nuget.org/packages/Mono.Cecil/0.11.5), choose **Download package**, rename the downloaded `.nupkg` file to `.zip` and extract it. Locate `lib\netstandard2.0\Mono.Cecil.dll`. Keep it outside the game directory. Before running the commands in step 3, set its path in the same PowerShell window, adjusting this example to match your location.
-
-```powershell
-$env:MAGICKA_CECIL = 'C:\Libraries\Mono.Cecil.0.11.5\lib\netstandard2.0\Mono.Cecil.dll'
-```
-
-You can also pass `-CecilPath` to the script. Only the build and installer use Mono.Cecil.
-
-### 2. Put the project next to the game
-
-1. Close Magicka. In Steam, open the game's **Manage** menu and select **Browse local files**.
-2. [Download the source ZIP](https://github.com/Kozinas/Magicka_fix/archive/refs/heads/main.zip) or clone this repository.
-3. Extract the project folder and name it **`Magicka_fix`**. Move it into the game directory. Check that there is exactly one folder between the game directory and `Patch.ps1`.
-
-```text
-Magicka/
-    Magicka.exe
-    PolygonHead.dll
-    XNAnimation.dll
-    GameSparks.Api.dll
-    GameSparks.dll
-    Magicka_fix/
-        Patch.ps1
-        src/
-        tests/
-```
-
-### 3. Check and install
-
-Open Windows PowerShell in the **`Magicka_fix`** directory. Review the script before running it. The first command builds the tools if necessary and checks the game files.
-
-```powershell
-.\Patch.ps1 Status
-.\Patch.ps1 Install
-.\Patch.ps1 Status
-```
-
-If the script reports an unsupported file, stop and check the game version and any other installed mods. After a successful installation, start Magicka normally through Steam.
-
-If Windows marks the downloaded scripts as blocked, review the files and use **Properties > Unblock** on the trusted files where available. Follow any execution policy set by your organization.
-
-## Restore or update
-
-### Upgrade from an earlier patch
-
-Close the game. Update the project files in the existing `Magicka_fix` directory, preserving `.local`. Run `.\Patch.ps1 Install` followed by `.\Patch.ps1 Status`. The installer verifies the existing backup and both SDK files before restoring the originals and applying the new patch. It keeps the old backup. Look for `Socket cleanup active` and `Window and icon fixes installed` in the status message.
-
-### Restore the original files
-
-Close Magicka, open Windows PowerShell in the same folder and run the following command.
-
-```powershell
-.\Patch.ps1 Restore
-```
-
-The installer saves all five original files under `.local\backups\<id>\original`. The active backup ID is in `.local\active.txt`. **Keep the entire `Magicka_fix` folder, including `.local`, until you have restored the game.** Git ignores these files. Cleaning ignored files can destroy your backup. Restore removes the patch and returns the exact pre-patch executable, including a previously enabled LAA flag. Any settings you saved in the game remain in effect.
-
-- **For subsequent updates**, restore the original files, update the sources, then run `.\Patch.ps1 Build` and `.\Patch.ps1 Install`. Repeating `Install` on an intact combined installation only verifies the current files.
-- **Before a Steam update or file verification**, restore the original game files when possible. Run `.\Patch.ps1 Status` afterward. An update may overwrite some or all patched files. Support for new builds requires a review of the changed code and fresh tests.
-- **If Steam has already replaced files**, the installer refuses to overwrite unknown changes. Preserve the backup and use Steam's file verification to recover the official files if needed. Avoid copying an older executable over an updated game.
-
-## Test results
+The standalone installer was tested on game copies in a second Steam library. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 
@@ -132,18 +102,10 @@ In a live Steam session on a 1920×1080 display, the framed window had a 1920×1
 
 The XNA tests switch between desktop and smaller resolutions twice, check the back buffer and client size, and repeat with `-magicka-framed`. They also check that both icons contain visible pixels and that the window timer clears the temporary taskbar identity. The automated tests use a separate window and leave the actual desktop mode unchanged.
 
-### Run the tests
-
-Close the game and run `.\Patch.ps1 Test`. The script rebuilds the tools and uses copies of the game files under `.local`. The socket test opens a temporary listener on the local loopback interface only. No external service is needed. Test copies can take up disk space. Keep the active backup intact.
-
-The suite checks independent parameters, resource disposal, offline avatar loading, level resets, multiplayer preloading with a simulated profile, both supported executables, rejection of unknown files and rollback after a locked DLL. Expected failures appear during the rejection tests. A successful run ends with `ALL TESTS PASSED`.
-
 ## Report a problem
 
-[Open a GitHub issue](https://github.com/Kozinas/Magicka_fix/issues/new) with the game build, Windows version, game mode, level, selected robe and steps to reproduce the crash. Include any error text, whether it happened before installing the patch and whether you had other mods installed.
-
-Windows may record a crash in the Application event log or under `%LOCALAPPDATA%\CrashDumps`. Remove personal information from logs. **Do not post memory dumps, saves or game binaries publicly.**
+Choose **Copy details** in the installer, review the text for personal information and [open an issue](https://github.com/Kozinas/Magicka_fix/issues/new). Include the Windows version and what you clicked. For a game crash, add the game mode, level and steps to reproduce it. **Do not post memory dumps, saves or game binaries publicly.**
 
 ## License
 
-The [MIT license](LICENSE) covers this project's original code and documentation. Magicka, its assets, XNA and Mono.Cecil belong to their respective owners and are excluded from this repository.
+The [MIT license](LICENSE) covers this project's code and documentation. The installer includes [Mono.Cecil 0.11.5 and its license](THIRD-PARTY-NOTICES.txt). You can read both licenses in **About and licenses**. Magicka and Microsoft components belong to their respective owners.

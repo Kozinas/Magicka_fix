@@ -56,3 +56,15 @@ The goals are to reduce memory pressure during loading, prevent runaway GameSpar
 - [x] Document the display behavior and install locally. Verify the five backup originals, all 24 files in SaveData and both Steam libraries.
 - [x] Check the 1920x1080 borderless display across three Steam launches. Verify the actual taskbar logo on the final launch after the automatic refresh.
 - [ ] Test additional monitor layouts and check for intermittent black screens over longer use.
+
+## Graphical installer
+
+- [x] Record the reports from a second PC. PowerShell blocked scripts in each new session. Status required a manual Mono.Cecil download. Missing XNA 3.1 raised DirectoryNotFoundException before the prerequisite instructions appeared. The GitHub ZIP also had a different folder name from the backup directory.
+- [x] Build a portable Windows application with the patch runtime, a verified Mono.Cecil package and license notices. No PowerShell, compilation or file placement for players.
+- [x] Locate Magicka in Steam libraries including secondary drives. Support manual selection, reject unknown builds and recover from locked files.
+- [x] Detect system prerequisites, offer the game-supplied XNA installer and Windows .NET setup, and check again after setup.
+- [x] Provide graphical installation, status, recovery, restoration and launch controls. Keep the existing backups and avoid changing saves or graphics settings.
+- [x] Test the packaged application on isolated copies, including simulated missing prerequisites, rollback, prior installations, window rendering and a second library path.
+- [x] Launch the single EXE from an empty directory and verify that it recognizes a previously patched Steam installation.
+- [x] Update the English player guide and package the tested installer separately from the game.
+- [ ] Test the Windows component installers on a clean PC missing both runtimes, including the standalone .NET 3.5 path on Windows 11 build 28000 or later.
