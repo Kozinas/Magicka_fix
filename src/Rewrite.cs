@@ -194,6 +194,54 @@ namespace MagickaFix.Build
             }
         }
 
+        private const string Session = "SuperSocket.ClientEngine.SslStreamTcpSession";
+        private const string Tcp = "SuperSocket.ClientEngine.TcpClientSession";
+
+        internal static bool HasSocketCleanup(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+                return Method(mod.GetType(Session), "OnGetSocket").Body.Instructions
+                    .Any(i => Calls(i, Tcp, "EnsureSocketClosed"));
+        }
+
+        private static void CloseFailedSocket(ModuleDefinition mod)
+        {
+            var body = Method(mod.GetType(Session), "OnGetSocket").Body;
+            var code = body.Instructions;
+            var getter = code.Single(i => Calls(i, "SuperSocket.ClientEngine.ClientSession", "get_Client"));
+            var store = code.Single(i => i.OpCode == OpCodes.Stfld &&
+                ((FieldReference)i.Operand).Name == "m_SslStream");
+            var handler = body.ExceptionHandlers.Single(h => h.HandlerType == ExceptionHandlerType.Catch);
+            var close = mod.GetType(Tcp).Methods.Single(m => m.Name == "EnsureSocketClosed" &&
+                m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "System.Net.Sockets.Socket");
+            Require(Calls(getter.Next, "System.Net.Sockets.NetworkStream", ".ctor") &&
+                handler.HandlerStart.OpCode == OpCodes.Stloc_0 && handler.TryStart.Offset <= getter.Offset &&
+                getter.Offset < store.Offset && store.Offset < handler.TryEnd.Offset &&
+                close.ReturnType.FullName == "System.Boolean", "Unexpected GameSparks stream setup.");
+
+            // Remember this attempt's socket only until the stream has been assigned.
+            // On failure the SDK's own cleanup must run before an error callback can reconnect.
+            var pending = new VariableDefinition(close.Parameters[0].ParameterType);
+            body.Variables.Add(pending);
+            body.InitLocals = true;
+            var il = body.GetILProcessor();
+            var create = getter.Next;
+            il.InsertBefore(create, il.Create(OpCodes.Dup));
+            il.InsertBefore(create, il.Create(OpCodes.Stloc, pending));
+            var ready = store.Next;
+            il.InsertBefore(ready, il.Create(OpCodes.Ldnull));
+            il.InsertBefore(ready, il.Create(OpCodes.Stloc, pending));
+
+            // Leave existing error notifications and the established stream's read path intact.
+            var report = handler.HandlerStart.Next;
+            il.InsertBefore(report, il.Create(OpCodes.Ldloc, pending));
+            il.InsertBefore(report, il.Create(OpCodes.Brfalse, report));
+            il.InsertBefore(report, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(report, il.Create(OpCodes.Ldloc, pending));
+            il.InsertBefore(report, il.Create(OpCodes.Call, close));
+            il.InsertBefore(report, il.Create(OpCodes.Pop));
+        }
+
         internal static void Stage(string source, string dest)
         {
             var helper = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Runtime);
@@ -222,7 +270,10 @@ namespace MagickaFix.Build
                         else if (name == Api)
                             BoundRetryDelay(mod, reconnect);
                         else if (name == Transport)
+                        {
                             HandleBindFailure(mod, reconnect);
+                            CloseFailedSocket(mod);
+                        }
                         else
                         {
                             var factory = mod.ImportReference(Method(runtime, "GetTemplate"));
@@ -240,6 +291,8 @@ namespace MagickaFix.Build
                         CheckLaa(path, true);
                         Require(CheckLaa(path, false), "LAA verification failed.");
                     }
+                    if (name == Transport)
+                        Require(HasSocketCleanup(path), "Socket cleanup verification failed.");
                     using (var check = AssemblyDefinition.ReadAssembly(path))
                     {
                         var mod = check.MainModule;

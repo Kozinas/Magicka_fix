@@ -2,14 +2,15 @@
 
 An unofficial, open-source patch for **Magicka 1.10.4.2** on **64-bit Windows**. It targets two types of crashes observed in Steam builds of the game. It reduces memory pressure during loading and fixes runaway GameSparks connection retries. Graphics settings stay unchanged.
 
-The supported Steam build is **4143032**. The installer checks the SHA-256 hashes of all five game files it changes. It accepts the original files or an otherwise original installation with the 4 GB flag already enabled. It can also upgrade the earlier memory-only patch.
+The supported Steam build is **4143032**. The installer checks the SHA-256 hashes of all five game files it changes. It accepts the original files or an otherwise original installation with the 4 GB flag already enabled. It can also upgrade the earlier memory-only and retry fixes.
 
-**This patch is experimental.** The network changes passed offline tests with the game's SDK and one live session beyond the previous crash window. Longer sessions, repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
+**This patch is experimental.** The retry fix passed a live session beyond the previous crash window. The socket cleanup fix passed local disconnect tests using the game's SDK. Longer sessions, repeated level transitions and live co-op still need testing. See [test results](#test-results) and the [project checklist](PLAN.md).
 
 ## What the patch does
 
 - **Prevents runaway retries in `GameSparks.Api.dll`.** On the original SDK, the delay calculation overflows at attempt 21 with the default settings. The patch caps the delay before converting it to a 32-bit integer. It preserves the SDK's random delay and handshake offset.
 - **Handles Winsock error 10055 in `GameSparks.dll`.** If a connection attempt fails synchronously with this error in either DNS callback, the patch closes the failed socket and lets the existing SDK callback report the error. Other exceptions still propagate.
+- **Closes sockets after a failed stream setup.** If the peer disconnects during setup, GameSparks now releases that attempt's socket before notifying the error handler. The handler can open a replacement connection without the old cleanup closing it. The patch leaves established connections and certificate checks unchanged.
 - **Enables Large Address Aware (LAA)** in `Magicka.exe`. This lets the 32-bit game address up to 4 GiB of virtual memory on 64-bit Windows. Individual allocations can still fail.
 - **Loads robes on demand in offline games.** The game preloads the default wizard and loads other avatars from the profile when first requested. The first switch to a new robe may briefly pause the game. Multiplayer keeps the original preload behavior.
 - **Reuses XNA effect templates.** Four constructors in `PolygonHead.dll` and `XNAnimation.dll` use XNA 3.1 cloning. Each effect keeps its own parameters. The game still selects the shader variant. Templates are released when the graphics device or effect pool is disposed.
@@ -71,9 +72,9 @@ If Windows marks the downloaded scripts as blocked, review the files and use **P
 
 ## Restore or update
 
-### Upgrade from the memory-only patch
+### Upgrade from an earlier patch
 
-Close the game. Update the project files in the existing `Magicka_fix` directory, preserving `.local`. Run `.\Patch.ps1 Install` followed by `.\Patch.ps1 Status`. The new installer checks the existing backup and both SDK files before restoring the original files and installing the combined patch. It keeps the old backup. A successful status check reports `Memory and GameSparks fixes verified`.
+Close the game. Update the project files in the existing `Magicka_fix` directory, preserving `.local`. Run `.\Patch.ps1 Install` followed by `.\Patch.ps1 Status`. The installer verifies the existing backup and both SDK files before restoring the originals and applying the new patch. It keeps the old backup. Look for `Socket cleanup active` in the status message.
 
 ### Restore the original files
 
@@ -97,7 +98,11 @@ Before the network fix, four crash dumps showed Winsock error 10055 in the same 
 
 An offline test on the original SDK reproduced the timer exception at attempt 21. The patched SDK passed 10,000 consecutive timer calculations. The tests also simulated a synchronous 10055 and verified one error callback, socket cleanup and propagation of an unrelated error. No external server was contacted during these tests.
 
-In one live session with the update, the game remained responsive for over 23 minutes without a new crash report. It held 24 TCP ports around minute 11 and 52 around minute 23. The rapid spike did not recur, but 51 sockets were still in `CLOSE_WAIT` at the last sample. Longer sessions need further monitoring.
+With the retry fix alone, one live session lasted over 36 minutes without a crash. The rapid spike did not recur, but the number of sockets in `CLOSE_WAIT` rose from 51 at minute 23 to 68 at minute 33.
+
+### Socket cleanup
+
+To reproduce the slower leak, a local peer on `127.0.0.1` closed its sending side as soon as TCP connected. In the same 12-attempt test, the previous version left **12 sockets** in `CLOSE_WAIT` and the updated version left **zero**. Both reported all 12 errors. A separate regression test repeated the failure 65 times and verified that a replacement connection installed by the error callback could still send data. These tests cover setup failures only.
 
 ### Graphics
 
@@ -113,7 +118,7 @@ These measurements cover effect creation only. They cannot predict total campaig
 
 ### Run the tests
 
-Close the game and run `.\Patch.ps1 Test`. The script rebuilds the tools and uses copies of the game files under `.local`. Test copies can take up disk space. Keep the active backup intact.
+Close the game and run `.\Patch.ps1 Test`. The script rebuilds the tools and uses copies of the game files under `.local`. The socket test opens a temporary listener on the local loopback interface only. No external service is needed. Test copies can take up disk space. Keep the active backup intact.
 
 The suite checks independent parameters, resource disposal, offline avatar loading, level resets, multiplayer preloading with a simulated profile, both supported executables, rejection of unknown files and rollback after a locked DLL. Expected failures appear during the rejection tests. A successful run ends with `ALL TESTS PASSED`.
 

@@ -144,7 +144,7 @@ namespace MagickaFix.Build
                 Restore();
                 throw;
             }
-            Console.WriteLine("Memory and GameSparks fixes installed and verified. LAA enabled. Backup: " + original);
+            Console.WriteLine("Memory and GameSparks fixes installed and verified. Socket cleanup active. LAA enabled. Backup: " + original);
         }
 
         static int Main(string[] args)
@@ -166,19 +166,23 @@ namespace MagickaFix.Build
                     {
                         CheckKnownFiles();
                         Require(Installed(), "Partial installation. Run Restore before reapplying.");
-                        if (Files == Legacy && action == "install")
+                        bool upgrade = Files == Legacy || !Rewrite.HasSocketCleanup(After(Rewrite.Transport));
+                        if (upgrade && action == "install")
                         {
-                            // Reject other SDK versions before changing a working installation.
-                            foreach (string name in new[] { Rewrite.Api, Rewrite.Transport })
-                                Rewrite.CheckSource(name, Rewrite.Hash(Live(name)));
+                            // The memory-only backup does not cover the two SDK files.
+                            if (Files == Legacy)
+                                foreach (string name in new[] { Rewrite.Api, Rewrite.Transport })
+                                    Rewrite.CheckSource(name, Rewrite.Hash(Live(name)));
                             Restore();
                             Files = Current;
                             Install();
                         }
                         else if (Files == Legacy)
                             Console.WriteLine("Verified memory fix only. Run Install to add the GameSparks fix.");
+                        else if (upgrade)
+                            Console.WriteLine("Verified memory and retry fixes. Run Install to add socket cleanup.");
                         else
-                            Console.WriteLine("Memory and GameSparks fixes verified. LAA enabled. Backup: " + Before(""));
+                            Console.WriteLine("Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Backup: " + Before(""));
                     }
                 }
                 else if (action == "install") Install();

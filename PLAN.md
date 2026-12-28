@@ -34,4 +34,12 @@ The goals are to reduce memory pressure when Magicka loads characters and items 
 - [x] Update the instructions, install locally and verify file hashes. The five backed-up originals match the pre-patch files, and the installer left the saves, settings and Steam API untouched.
 - [x] Include the network fix and its tests in the public source update.
 - [x] Observe one live session past the previous crash window. At 23 minutes the game was responsive, with 52 TCP ports in use and no new Windows crash report.
-- [ ] Investigate the slower accumulation of sockets in CLOSE_WAIT over longer sessions.
+- [x] Confirm slower socket accumulation after the retry update. TCP connections in CLOSE_WAIT grew from 51 at 23 minutes to 68 at 33 minutes.
+
+## Socket lifetime
+
+- [x] Reproduce the leak with the production SDK on the loopback interface. All 12 failed setups retained a socket in CLOSE_WAIT.
+- [x] Release the affected socket on setup failure while preserving normal connections, retry delays and error reporting.
+- [x] Test repeated disconnects, callback ordering, installation, upgrade and restoration on copies. The 65-attempt regression test also verifies a replacement socket can still send data.
+- [x] Check the installed files and repeat the 12-attempt reproduction with the installed SDK. No sockets remained in CLOSE_WAIT and all errors were reported.
+- [ ] Check the socket count across an extended live session with the cleanup fix.

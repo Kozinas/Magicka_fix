@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $game = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $PSScriptRoot '.local\bin-v2'
+$bin = Join-Path $PSScriptRoot '.local\bin-v3'
 $installer = Join-Path $bin 'Installer.exe'
 $runtime = Join-Path $bin 'MagickaFix.dll'
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework\v3.5\csc.exe'
@@ -37,7 +37,7 @@ function Build-MagickaFix {
     & "$framework\csc.exe" /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$framework\netstandard.dll" "/r:$bin\Mono.Cecil.dll" "/out:$installer" "$PSScriptRoot\src\Rewrite.cs" "$PSScriptRoot\src\Installer.cs"
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
     if ($Action -eq 'Test') {
-        foreach ($suite in 'Avatars','Effects','Network') {
+        foreach ($suite in 'Avatars','Effects','Network','SocketLifetime') {
             & $compiler /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$xna" "/r:$runtime" "/out:$bin\$suite.exe" "$PSScriptRoot\tests\$suite.cs"
             if ($LASTEXITCODE) { throw "$suite compilation failed." }
         }
