@@ -100,5 +100,7 @@ The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses
 
 - [x] Package the co-op fixes and use the executable version in the window and diagnostic report.
 - [x] Exercise a clean install, the v1.0.0 upgrade button and exact rollback on copies. Run the runtime tests.
-- [ ] Verify the tag, release notes, download links and SHA-256 checksum.
-- [ ] Publish the installer, download it from GitHub and compare it with the local copy.
+- [x] Verify the tag, release notes, download links and SHA-256 checksum.
+- [x] Publish the installer, download it from GitHub and compare it with the local copy.
+
+The public [v1.0.1 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe) matched the tested executable byte for byte. Its [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe.sha256) matched the release manifest. The isolated upgrade test used the original v1.0.0 installer. Live co-op checks remain open.
