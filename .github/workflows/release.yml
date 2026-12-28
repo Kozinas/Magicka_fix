@@ -2,7 +2,7 @@ name: Publish verified Windows installer
 on:
   push:
     branches: [main]
-    paths: ['.github/release.json']
+    paths: ['.github/release.json', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify and upload the tested build
         env:
@@ -23,7 +24,7 @@ jobs:
           expected=$(jq -er .sha256 .github/release.json)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/MagickaFix-Setup.exe?ref=$tag" > MagickaFix-Setup.exe
+          git show "refs/tags/$tag:MagickaFix-Setup.exe" > MagickaFix-Setup.exe
           printf '%s  MagickaFix-Setup.exe\n' "$expected" > MagickaFix-Setup.exe.sha256
           sha256sum --check MagickaFix-Setup.exe.sha256
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
