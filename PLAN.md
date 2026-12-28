@@ -67,4 +67,5 @@ The goals are to reduce memory pressure during loading, prevent runaway GameSpar
 - [x] Test the packaged application on isolated copies, including simulated missing prerequisites, rollback, prior installations, window rendering and a second library path.
 - [x] Launch the single EXE from an empty directory and verify that it recognizes a previously patched Steam installation.
 - [x] Update the English player guide and package the tested installer separately from the game.
+- [x] Publish [version 1.0.0](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0) and verify the downloaded EXE against the local build using SHA-256.
 - [ ] Test the Windows component installers on a clean PC missing both runtimes, including the standalone .NET 3.5 path on Windows 11 build 28000 or later.
