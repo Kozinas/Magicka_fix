@@ -10,6 +10,7 @@
 !/BUILDING.md
 !/.github/
 /.github/*
+!/.github/release.json
 !/.github/workflows/
 /.github/workflows/*
 !/.github/workflows/release.yml

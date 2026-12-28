@@ -1,8 +1,9 @@
 name: Publish verified Windows installer
 on:
   push:
-    tags:
-      - 'v[0-9]*'
+    branches: [main]
+    paths: ['.github/release.json']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -18,10 +19,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test -f MagickaFix-Setup.exe
-          test -f MagickaFix-Setup.exe.sha256
-          grep -Ex '[a-f0-9]{64}  MagickaFix-Setup.exe' MagickaFix-Setup.exe.sha256
+          tag=$(jq -er .tag .github/release.json)
+          expected=$(jq -er .sha256 .github/release.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/MagickaFix-Setup.exe?ref=$tag" > MagickaFix-Setup.exe
+          printf '%s  MagickaFix-Setup.exe\n' "$expected" > MagickaFix-Setup.exe.sha256
           sha256sum --check MagickaFix-Setup.exe.sha256
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists"
+            exit 0
+          fi
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
           **Download MagickaFix-Setup.exe below.** Close Magicka and double-click the installer. You can run it from Downloads. Choose **Install patch** or **Set up and install**. Reopen it for **Restore**.
 
@@ -29,6 +37,6 @@ jobs:
 
           This unofficial Windows installer is unsigned. The SHA-256 file is provided for verification. GitHub also lists source archives for developers.
           EOF
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Magicka Fix $GITHUB_REF_NAME for Windows" --notes-file "$RUNNER_TEMP/notes.md" \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Magicka Fix $tag for Windows" --notes-file "$RUNNER_TEMP/notes.md" \
             MagickaFix-Setup.exe MagickaFix-Setup.exe.sha256

@@ -32,7 +32,8 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 1. Update the version in the setup sources, build, test and review the local executable. Verify the SHA-256 file matches those exact bytes.
 2. Commit the sources and documentation on a clean branch. Keep the runtime, game files and backup folders out of the source commit.
 3. Create a new version tag using the command below, substituting the version of the tested build. The script adds the installer and checksum to a separate packaging commit using a temporary index. The branch stays source-only.
-4. Inspect the tag diff. It must add exactly the EXE and its checksum. Push the branch and the reviewed tag. The release workflow verifies the checksum and publishes the same bytes without rebuilding them.
+4. Inspect the tag diff. It must add exactly the EXE and its checksum. Push the branch and the reviewed tag.
+5. Update the download links in the README and record the published tag and local checksum in `.github/release.json`. Commit these changes and push to main. The release workflow verifies the tagged binary against the reviewed checksum before publishing the same bytes without rebuilding them.
 
 ```powershell
 .\New-ReleaseTag.ps1 -Tag v1.0.0

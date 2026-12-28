@@ -1,6 +1,6 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe for Windows**](https://github.com/Kozinas/Magicka_fix/releases/latest/download/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes and checksum](https://github.com/Kozinas/Magicka_fix/releases/latest)
+[**Download MagickaFix-Setup.exe for Windows**](https://raw.githubusercontent.com/Kozinas/Magicka_fix/v1.0.0/MagickaFix-Setup.exe) &nbsp; · &nbsp; [SHA-256 checksum](https://raw.githubusercontent.com/Kozinas/Magicka_fix/v1.0.0/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
@@ -12,7 +12,7 @@ An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, St
 
 The installer contains the patch runtime and Mono.Cecil. You do not need a console, PowerShell permissions, Visual Studio, a separate library download or a particular folder name. If you started with the older script instructions, close PowerShell and open the EXE. Leave any existing backups in place.
 
-**The installer is unsigned.** Windows may display a publisher warning. Get it from this repository's [Releases](https://github.com/Kozinas/Magicka_fix/releases) and follow the security policy on your PC. The release includes the SHA-256 checksum. No game binaries are distributed.
+**The installer is unsigned.** Windows may display a publisher warning. Use the download link above from this repository's [v1.0.0 tag](https://github.com/Kozinas/Magicka_fix/tree/v1.0.0) and follow the security policy on your PC. No game binaries are distributed.
 
 ## What the installer handles
 
