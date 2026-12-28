@@ -56,10 +56,66 @@ namespace MagickaFix
             }
         }
 
-        public static bool Preload(bool offline, string name)
+        // XNA 3.1 retains every IDisposable read with a null tracking callback until
+        // the shared manager shuts down, including levels the game has released.
+        // Keep the framework's ownership of anything still live or unfamiliar.
+        private static bool DisposedGraphicsObject(IDisposable item)
         {
-            // Multiplayer keeps eager loading for joins, revives and lookups by ID.
-            return !offline || String.Equals(name, "wizard", StringComparison.OrdinalIgnoreCase);
+            GraphicsResource resource = item as GraphicsResource;
+            if (resource != null) return resource.IsDisposed;
+            Effect effect = item as Effect;
+            if (effect != null) return effect.IsDisposed;
+            VertexDeclaration declaration = item as VertexDeclaration;
+            return declaration != null && declaration.IsDisposed;
+        }
+
+        public static void ForgetReleasedLevel(ContentManager owner, IDisposable level, IDisposable model)
+        {
+            // Called only after the last reference and a successful LevelModel.Dispose.
+            // Both model finalizers just repeat Dispose on the same resources.
+            List<IDisposable> tracked;
+            try
+            {
+                var field = typeof(ContentManager).GetField("disposableAssets",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (field == null) return;
+                tracked = field.GetValue(owner) as List<IDisposable>;
+            }
+            catch (MemberAccessException) { return; }
+            catch (System.Security.SecurityException) { return; }
+            if (tracked == null) return;
+            GC.SuppressFinalize(level);
+            if (model != null) GC.SuppressFinalize(model);
+            tracked.RemoveAll(delegate(IDisposable item)
+            {
+                return ReferenceEquals(item, level) || (model != null && ReferenceEquals(item, model)) ||
+                    DisposedGraphicsObject(item);
+            });
+        }
+
+        // Use the profile's own IDs for network spawns, restores and revives.
+        // Never construct an asset path from a number supplied by a peer.
+        private static readonly Dictionary<int, string> deferred = new Dictionary<int, string>();
+
+        public static void ResetAvatarIds()
+        {
+            lock (deferred) deferred.Clear();
+        }
+
+        public static bool Preload(string name, int id)
+        {
+            if (String.Equals(name, "wizard", StringComparison.OrdinalIgnoreCase)) return true;
+            lock (deferred) deferred[id] = name;
+            return false;
+        }
+
+        public static string DeferredAvatar(int id)
+        {
+            lock (deferred)
+            {
+                string name;
+                return deferred.TryGetValue(id, out name) ? name : null;
+            }
         }
 
         public static T Resolve<T>(Dictionary<string, T> avatars, string name, ContentManager content)

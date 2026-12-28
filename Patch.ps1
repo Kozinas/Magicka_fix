@@ -39,7 +39,7 @@ function Build-MagickaFix {
     & "$framework\csc.exe" /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$framework\netstandard.dll" "/r:$bin\Mono.Cecil.dll" "/out:$installer" "$PSScriptRoot\src\Rewrite.cs" "$PSScriptRoot\src\Installer.cs"
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
     if ($Action -eq 'Test') {
-        foreach ($suite in 'Avatars','Effects','Network','SocketLifetime','Window') {
+        foreach ($suite in 'Avatars','Effects','Network','SocketLifetime','Window','ClientSync','Scenes') {
             & $compiler /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$xna" "/r:$xnaGame" "/r:$runtime" "/out:$bin\$suite.exe" "$PSScriptRoot\tests\$suite.cs"
             if ($LASTEXITCODE) { throw "$suite compilation failed." }
         }

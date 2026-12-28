@@ -45,10 +45,12 @@ class Avatars
         object playerProfile = Blank(profile);
         FieldInfo playables = profile.GetField("mPlayables", All);
         IDictionary names = (IDictionary)Activator.CreateInstance(playables.FieldType);
+        int id = 40;
         foreach (string name in new[] { "wizard", "wizard_test", "unused" })
         {
             object slot = Blank(avatar);
             avatar.GetField("TypeName", All).SetValue(slot, name);
+            avatar.GetField("Type", All).SetValue(slot, id++);
             names.Add(name, slot);
         }
         playables.SetValue(playerProfile, names);
@@ -59,31 +61,44 @@ class Avatars
         level.GetField("sRecentPlayState", All).SetValue(null, state);
         MethodInfo init = templates.GetMethod("InitialisePlayerAvatarCache", All);
         MethodInfo get = templates.GetMethod("GetCharacterTemplate", All);
+        MethodInfo getId = templates.GetMethod("GetCachedTemplate", All);
+        MethodInfo clear = templates.GetMethod("ClearCache", All);
         object previous = null;
         for (int i = 0; i < 3; i++)
         {
-            // For an uninitialized network singleton IsOffline returns false.
-            if (i == 2) network.SetValue(null, null);
+            // Exercise offline, host and client states without calling any Steam APIs.
+            if (i != 0)
+            {
+                string type = i == 1 ? "NetworkServer" : "NetworkClient";
+                object session = Blank(game.GetType("Magicka.Network." + type, true));
+                GC.SuppressFinalize(session);
+                net.GetField("mInterface", All).SetValue(network.GetValue(null), session);
+            }
             using (Content content = new Content())
             {
                 level.GetField("mContent", All).SetValue(state, content);
                 init.Invoke(null, new object[] { state });
-                Assert(content.Loads.Count == (i < 2 ? 1 : 3), "Unexpected preload count");
+                Assert(content.Loads.Count == 1, "Unexpected preload count");
                 Assert(content.Loads.Contains("Data/Characters/wizard"), "Default avatar missing");
                 object[] key = { "wizard_test" };
-                object selected = get.Invoke(null, key);
+                object selected = i == 0 ? get.Invoke(null, key) : getId.Invoke(null, new object[] { 41 });
                 Assert(selected != null && selected != previous, "Reused a previous level's avatar");
                 Assert(get.Invoke(null, key) == selected, "No cache hit");
+                Assert(getId.Invoke(null, new object[] { 41 }) == selected, "Numeric lookup missed the selected robe");
+                Assert(getId.Invoke(null, new object[] { 4444 }) == null, "Unknown template ID resolved");
                 previous = selected;
                 bool rejected = false;
                 try { get.Invoke(null, new object[] { "unknown" }); }
                 catch (TargetInvocationException e) { rejected = e.InnerException is KeyNotFoundException; }
                 Assert(rejected, "Unlisted avatar allowed");
                 Assert(content.Loads.Contains("Data/Characters/wizard_test") &&
-                    content.Loads.Count == (i < 2 ? 2 : 3), "Unexpected extra content loads");
+                    content.Loads.Count == 2, "Unexpected extra content loads");
+                clear.Invoke(null, null);
+                Assert(getId.Invoke(null, new object[] { 42 }) == null && content.Loads.Count == 2,
+                    "A stale profile ID loaded after leaving the level");
             }
         }
-        Console.WriteLine("EXE OK: offline, repeat lookup, level reset, unknown key, non-offline preload");
+        Console.WriteLine("EXE OK: offline, host, client, numeric lookup, level reset and unknown keys");
     }
 
     static int Main()

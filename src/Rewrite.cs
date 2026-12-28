@@ -100,7 +100,7 @@ namespace MagickaFix.Build
         {
             var avatars = mod.GetType("Magicka.GameLogic.Entities.CharacterTemplate");
             var play = mod.GetType("Magicka.GameLogic.GameStates.PlayState");
-            var net = mod.GetType("Magicka.Network.NetworkManager");
+            var slot = mod.GetType("Magicka.GameLogic.Profile").NestedTypes.Single(t => t.Name == "PlayableAvatar");
             var init = Method(avatars, "InitialisePlayerAvatarCache");
             var get = Method(avatars, "GetCharacterTemplate");
             var il = init.Body.GetILProcessor();
@@ -114,9 +114,14 @@ namespace MagickaFix.Build
 
             // Retain the game's enumeration, validation, full key set and reset.
             // Each deferred slot is populated on the first request for that avatar.
-            il.InsertBefore(path, il.Create(OpCodes.Call, Method(net, "get_IsOffline")));
+            var reset = mod.ImportReference(Method(runtime, "ResetAvatarIds"));
+            il.InsertBefore(code.First(), il.Create(OpCodes.Call, reset));
+            var clear = Method(avatars, "ClearCache").Body;
+            clear.GetILProcessor().InsertBefore(clear.Instructions.First(), Instruction.Create(OpCodes.Call, reset));
             il.InsertBefore(path, il.Create(OpCodes.Ldloca_S, (VariableDefinition)path.Next.Operand));
             il.InsertBefore(path, il.Create(OpCodes.Ldfld, (FieldReference)path.Next.Next.Operand));
+            il.InsertBefore(path, il.Create(OpCodes.Ldloca_S, (VariableDefinition)path.Next.Operand));
+            il.InsertBefore(path, il.Create(OpCodes.Ldfld, slot.Fields.Single(f => f.Name == "Type")));
             il.InsertBefore(path, il.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "Preload"))));
             il.InsertBefore(path, il.Create(OpCodes.Brtrue, path));
             il.InsertBefore(path, il.Create(OpCodes.Ldnull));
@@ -136,7 +141,7 @@ namespace MagickaFix.Build
             il = get.Body.GetILProcessor();
             var ret = get.Body.Instructions.Last();
             Require(ret.OpCode == OpCodes.Ret, "Expected a return.");
-            // On a hit (including normal multiplayer) use the original lookup alone.
+            // On a hit use the original lookup alone.
             il.InsertBefore(ret, il.Create(OpCodes.Dup));
             il.InsertBefore(ret, il.Create(OpCodes.Brtrue, ret));
             il.InsertBefore(ret, il.Create(OpCodes.Pop));
@@ -145,12 +150,169 @@ namespace MagickaFix.Build
             il.InsertBefore(ret, il.Create(OpCodes.Call, Method(play, "get_RecentPlayState")));
             il.InsertBefore(ret, il.Create(OpCodes.Callvirt, Method(play, "get_Content")));
             il.InsertBefore(ret, il.Create(OpCodes.Call, resolve));
+
+            // The original numeric lookup returns null on a miss. Preserve that result
+            // for NPCs and unknown IDs. Resolve profile-backed misses outside its catch.
+            var byId = Method(avatars, "GetCachedTemplate");
+            il = byId.Body.GetILProcessor();
+            ret = byId.Body.Instructions.Last();
+            Require(ret.OpCode == OpCodes.Ret && ret.Previous.OpCode == OpCodes.Ldloc_0 &&
+                byId.Parameters.Single().ParameterType.MetadataType == MetadataType.Int32,
+                "Unexpected numeric template lookup.");
+            var missing = il.Create(OpCodes.Pop);
+            il.InsertBefore(ret, il.Create(OpCodes.Dup));
+            il.InsertBefore(ret, il.Create(OpCodes.Brtrue, ret));
+            il.InsertBefore(ret, il.Create(OpCodes.Pop));
+            il.InsertBefore(ret, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(ret, il.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "DeferredAvatar"))));
+            il.InsertBefore(ret, il.Create(OpCodes.Dup));
+            il.InsertBefore(ret, il.Create(OpCodes.Brfalse, missing));
+            il.InsertBefore(ret, il.Create(OpCodes.Call, get));
+            il.InsertBefore(ret, il.Create(OpCodes.Br, ret));
+            il.InsertBefore(ret, missing);
+            il.InsertBefore(ret, il.Create(OpCodes.Ldnull));
         }
 
         private static bool Calls(Instruction i, string type, string name)
         {
             var method = i.Operand as MethodReference;
             return method != null && method.DeclaringType.FullName == type && method.Name == name;
+        }
+
+        private static void SetFlagBefore(MethodDefinition method, Instruction next, FieldDefinition flag)
+        {
+            var il = method.Body.GetILProcessor();
+            if (!flag.IsStatic) il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(next, il.Create(OpCodes.Ldc_I4_1));
+            il.InsertBefore(next, il.Create(OpCodes.Volatile));
+            il.InsertBefore(next, il.Create(flag.IsStatic ? OpCodes.Stsfld : OpCodes.Stfld, flag));
+        }
+
+        private static void GuardMenuLoop(MethodDefinition method, TypeDefinition tome, string pop)
+        {
+            // With an empty stack or a non-main root, popping cannot advance this loop.
+            var body = method.Body;
+            var start = body.Instructions.Single(i => Calls(i, tome.FullName, pop)).Previous;
+            var back = body.Instructions.Single(i => i.Operand == start);
+            Require(Calls(start, tome.FullName, "get_Instance") &&
+                (back.OpCode == OpCodes.Brtrue_S || back.OpCode == OpCodes.Brfalse_S),
+                "Unexpected menu unwind in " + method.Name);
+            var il = body.GetILProcessor();
+            var check = il.Create(OpCodes.Call, Method(tome, "get_Instance"));
+            il.InsertBefore(start, check);
+            il.InsertBefore(start, il.Create(OpCodes.Callvirt, Method(tome, "get_PreviousMenu")));
+            il.InsertBefore(start, il.Create(OpCodes.Brfalse, back.Next));
+            back.Operand = check;
+        }
+
+        private static void CancelAbandonedSync(ModuleDefinition mod)
+        {
+            var game = mod.GetType("Magicka.Game");
+            var client = mod.GetType("Magicka.Network.NetworkClient");
+            var manager = mod.GetType("Magicka.Network.NetworkManager");
+            var tome = mod.GetType("Magicka.GameLogic.UI.Tome");
+            var disposed = new FieldDefinition("magickaFixDisposed", FieldAttributes.Private, mod.TypeSystem.Boolean);
+            var ending = new FieldDefinition("magickaFixEnding", FieldAttributes.Assembly | FieldAttributes.Static,
+                mod.TypeSystem.Boolean);
+            client.Fields.Add(disposed);
+            game.Fields.Add(ending);
+
+            // EndRun joins the loader before it disposes the network manager.
+            // A host disconnect can also dispose the client while it is still current.
+            var end = Method(game, "EndRun");
+            var dispose = Method(client, "Dispose");
+            SetFlagBefore(end, end.Body.Instructions.First(), ending);
+            SetFlagBefore(dispose, dispose.Body.Instructions.Single(i => i.OpCode == OpCodes.Ret), disposed);
+
+            // Only the empty-queue back edge changes. Do not time out a slow host,
+            // synthesize a sync ID or change the hot-join and packet handling paths.
+            var body = Method(client, "Sync").Body;
+            var sleep = body.Instructions.First(i => Calls(i, "System.Threading.Thread", "Sleep")).Previous;
+            var retry = body.Instructions.Single(i => i.Operand == sleep);
+            var leave = sleep.Previous;
+            Require(leave.OpCode == OpCodes.Ret && retry.OpCode == OpCodes.Brfalse_S &&
+                ((MethodReference)retry.Previous.Operand).Name == "get_Count" &&
+                ((FieldReference)retry.Previous.Previous.Operand).Name == "mSyncPoints",
+                "Unexpected client sync wait.");
+            var il = body.GetILProcessor();
+            var check = il.Create(OpCodes.Ldarg_0);
+            il.InsertBefore(sleep, check);
+            il.InsertBefore(sleep, il.Create(OpCodes.Volatile));
+            il.InsertBefore(sleep, il.Create(OpCodes.Ldfld, disposed));
+            il.InsertBefore(sleep, il.Create(OpCodes.Brtrue, leave));
+            il.InsertBefore(sleep, il.Create(OpCodes.Volatile));
+            il.InsertBefore(sleep, il.Create(OpCodes.Ldsfld, ending));
+            il.InsertBefore(sleep, il.Create(OpCodes.Brtrue, leave));
+            il.InsertBefore(sleep, il.Create(OpCodes.Call, Method(manager, "get_Instance")));
+            il.InsertBefore(sleep, il.Create(OpCodes.Callvirt, Method(manager, "get_Interface")));
+            il.InsertBefore(sleep, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(sleep, il.Create(OpCodes.Bne_Un, leave));
+            retry.Operand = check;
+
+            GuardMenuLoop(Method(manager, "OnConnectToServer"), tome, "PopMenuInstant");
+            GuardMenuLoop(Method(manager, "EndSession"), tome, "PopMenuInstant");
+            GuardMenuLoop(Method(manager, "EndSessionPopPreviousMenus"), tome, "PopPreviousMenu");
+        }
+
+        private static MethodDefinition ReleaseAsset(ModuleDefinition mod)
+        {
+            var shared = mod.GetType("Magicka.SharedContentManager");
+            return Method(shared.NestedTypes.Single(t => t.Name == "CommonContentManager"), "Dec");
+        }
+
+        internal static bool HasCoopFixes(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+            {
+                var client = mod.GetType("Magicka.Network.NetworkClient");
+                var manager = mod.GetType("Magicka.Network.NetworkManager");
+                var templates = mod.GetType("Magicka.GameLogic.Entities.CharacterTemplate");
+                var sync = Method(client, "Sync").Body.Instructions;
+                return ReleaseAsset(mod).Body.Instructions
+                        .Count(i => Calls(i, "MagickaFix.Runtime", "ForgetReleasedLevel")) == 1 &&
+                    Method(templates, "GetCachedTemplate").Body.Instructions
+                        .Count(i => Calls(i, "MagickaFix.Runtime", "DeferredAvatar")) == 1 &&
+                    sync.Any(i => i.OpCode == OpCodes.Ldfld && ((FieldReference)i.Operand).Name == "magickaFixDisposed") &&
+                    sync.Any(i => i.OpCode == OpCodes.Ldsfld && ((FieldReference)i.Operand).Name == "magickaFixEnding") &&
+                    new[] { "EndSession", "EndSessionPopPreviousMenus", "OnConnectToServer" }.All(name =>
+                        Method(manager, name).Body.Instructions.Any(i =>
+                            Calls(i, "Magicka.GameLogic.UI.Tome", "get_PreviousMenu") &&
+                            i.Next.OpCode == OpCodes.Brfalse));
+            }
+        }
+
+        private static void AttachLevelCleanup(ModuleDefinition mod, TypeDefinition runtime)
+        {
+            // Dec releases children first and calls Dispose only at reference count zero.
+            // Insert on the fall-through edge of the call. Keep the original branch
+            // around Dispose for non-disposable assets and the early return for shared ones.
+            var body = ReleaseAsset(mod).Body;
+            var dispose = body.Instructions.Single(i => i.OpCode == OpCodes.Callvirt &&
+                Calls(i, "System.IDisposable", "Dispose"));
+            var asset = dispose.Previous.Previous;
+            Require(dispose.Previous.OpCode == OpCodes.Isinst && asset.OpCode == OpCodes.Ldfld &&
+                ((FieldReference)asset.Operand).Name == "Asset" && asset.Previous.OpCode == OpCodes.Ldarg_1 &&
+                dispose.Next.OpCode == OpCodes.Ldarg_0, "Unexpected shared asset disposal.");
+            var level = mod.GetType("Magicka.Levels.LevelModel");
+            var model = Method(level, "get_Model");
+            Require(model.ReturnType.FullName == "PolygonHead.Models.BiTreeModel", "Unexpected level model.");
+            var local = new VariableDefinition(level);
+            body.Variables.Add(local);
+            foreach (var i in body.Instructions)
+                if (i.OpCode == OpCodes.Brtrue_S) i.OpCode = OpCodes.Brtrue;
+            var il = body.GetILProcessor();
+            var next = dispose.Next;
+            il.InsertBefore(next, il.Create(OpCodes.Ldarg_1));
+            il.InsertBefore(next, il.Create(OpCodes.Ldfld, (FieldReference)asset.Operand));
+            il.InsertBefore(next, il.Create(OpCodes.Isinst, level));
+            il.InsertBefore(next, il.Create(OpCodes.Stloc, local));
+            il.InsertBefore(next, il.Create(OpCodes.Ldloc, local));
+            il.InsertBefore(next, il.Create(OpCodes.Brfalse, next));
+            il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(next, il.Create(OpCodes.Ldloc, local));
+            il.InsertBefore(next, il.Create(OpCodes.Ldloc, local));
+            il.InsertBefore(next, il.Create(OpCodes.Callvirt, model));
+            il.InsertBefore(next, il.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "ForgetReleasedLevel"))));
         }
 
         internal static bool HasDisplay(string file)
@@ -305,6 +467,8 @@ namespace MagickaFix.Build
                         if (name == Exe)
                         {
                             DeferAvatars(mod, runtime);
+                            AttachLevelCleanup(mod, runtime);
+                            CancelAbandonedSync(mod);
                             AttachDisplay(mod, library.MainModule.GetType("MagickaFix.Display"));
                         }
                         else if (name == Api)
@@ -331,6 +495,7 @@ namespace MagickaFix.Build
                         CheckLaa(path, true);
                         Require(CheckLaa(path, false), "LAA verification failed.");
                         Require(HasDisplay(path), "Display hook verification failed.");
+                        Require(HasCoopFixes(path), "Co-op hook verification failed.");
                     }
                     if (name == Transport)
                         Require(HasSocketCleanup(path), "Socket cleanup verification failed.");

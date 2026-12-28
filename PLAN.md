@@ -69,3 +69,23 @@ The goals are to reduce memory pressure during loading, prevent runaway GameSpar
 - [x] Update the English player guide and package the tested installer separately from the game.
 - [x] Publish [version 1.0.0](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0) and verify the downloaded EXE against the local build using SHA-256.
 - [ ] Test the Windows component installers on a clean PC missing both runtimes, including the standalone .NET 3.5 path on Windows 11 build 28000 or later.
+
+## Co-op scene changes
+
+- [x] Trace the host crash during a scene change to an XNA effect allocation failure (0x8007000E). Check that the running build had Large Address Aware enabled.
+- [x] Reproduce the allocation failure in a separate x86 process under address pressure. The crash dump does not establish the exact address layout.
+- [x] Reproduce retention of disposed scene resources in XNA 3.1 using the game's shared content manager and real level files.
+- [x] Locate a second allocation failure inside item loading during multiplayer avatar initialization.
+- [x] Load optional robes on demand in co-op. Resolve numeric requests only against the current profile and keep normal template hits intact.
+- [x] Drop stale tracking references after the game disposes the last owner's level. Preserve active resources and other owners.
+- [x] Compare repeated unloads on the previous build and the candidate. Verify shared ownership, rendering resources, installation, upgrade and restoration on copies.
+- [x] Install locally without starting Magicka. Verify the original backup, installed files, saves, settings and Steam libraries.
+- [ ] Validate repeated transitions in a live co-op campaign with the local player hosting.
+
+## Client recovery after losing the host
+
+- [x] Trace the empty sync queue wait, connection task queue, shutdown order and menu unwinding.
+- [x] Reproduce an abandoned sync wait without contacting Steam. Check that an active session still waits for its host.
+- [x] Stop waiting when the client is disposed, replaced or the game is shutting down. Leave packet handling and normal synchronization unchanged.
+- [x] Bound network menu unwinding when there is no previous page.
+- [ ] Test reconnecting to a new lobby and exiting after a host disconnect in live co-op.

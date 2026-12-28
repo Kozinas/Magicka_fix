@@ -102,6 +102,18 @@ In a live Steam session on a 1920×1080 display, the framed window had a 1920×1
 
 The XNA tests switch between desktop and smaller resolutions twice, check the back buffer and client size, and repeat with `-magicka-framed`. They also check that both icons contain visible pixels and that the window timer clears the temporary taskbar identity. The automated tests use a separate window and leave the actual desktop mode unchanged.
 
+## Unreleased co-op changes
+
+The following changes are in the development build. The linked 1.0.0 installer still has the multiplayer behavior described above.
+
+- The default wizard loads at startup. Other robes load when requested, including multiplayer requests by profile ID. The first request for a robe may pause briefly.
+- After the last owner releases a level, the patch removes the disposed level, its model and already disposed graphics objects from the XNA 3.1 tracking list. The patch leaves live resources in place.
+- A client waiting for an empty sync queue to receive a message can stop waiting when the client is disposed, another session replaces it or the game exits. Network menu navigation stops trying to pop a page when no previous page exists.
+
+In an isolated test with ten loads and unloads of the same Havindr level, version 1.0.0 retained 3,320 entries in the XNA list and used 18.8 MiB of managed memory after collection. The development build retained zero entries and used 2.2 MiB in that test. Separate tests checked two owners of a level, profile lookups and client cancellation without a live Steam session.
+
+Live co-op transitions, reconnecting after a host crash and exiting a disconnected game still need testing. These results do not establish a fix for every allocation failure or for a whole-PC freeze.
+
 ## Report a problem
 
 Choose **Copy details** in the installer, review the text for personal information and [open an issue](https://github.com/Kozinas/Magicka_fix/issues/new). Include the Windows version and what you clicked. For a game crash, add the game mode, level and steps to reproduce it. **Do not post memory dumps, saves or game binaries publicly.**
