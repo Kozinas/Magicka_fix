@@ -145,5 +145,5 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Add the generic reader change and regression checks to the installer and test suite.
 - [x] Verify the packaged update, older installations and rollback on isolated copies.
 - [x] Install v1.0.5 locally without launching the game. Verify the runtime and graphics library against the tested package, and verify the original files, settings and saves.
-- [ ] Publish the Windows installer and verify both public files.
+- [x] Publish [v1.0.5](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.5) and verify both public downloads. The EXE matched the tested package byte for byte and the checksum matched the manifest.
 - [ ] Verify the boss transition, lighting, shadows and textures in a live campaign.
