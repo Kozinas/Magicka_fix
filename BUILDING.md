@@ -27,6 +27,16 @@ The GUI suite references the packaged EXE in an isolated Downloads directory. It
 
 For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` and `.\Patch.ps1 Restore`. Build first as described above. The CLI accepts an explicit `-CecilPath` or the `MAGICKA_CECIL` environment variable. Its status and backup checks use the same installer logic as the GUI.
 
+### Steam verification recovery
+
+The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
+
+Pass the [v1.0.2 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.2/MagickaFix-Setup.exe) to verify that a complete v1.0.2 installation needs no changes.
+
+```powershell
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.2\MagickaFix-Setup.exe
+```
+
 ### Automated co-op checks
 
 The runtime suite runs the following tests on patched copies without joining a Steam lobby.

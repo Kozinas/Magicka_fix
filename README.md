@@ -1,18 +1,18 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.2 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.2/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.2) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.2/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.3 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.3/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.3) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.3/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**New in v1.0.2** — The installer closes as soon as Windows accepts the **Play on Steam** request. If Windows cannot open Steam, choose **Try again**. You can always start Magicka from your Steam library.
+**Did Steam restore your game files?** Open v1.0.3. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
 
-**Already patched?** If you have v1.0.1, your game files are current. Use the new EXE for the updated launch behavior. If you have v1.0.0, choose **Update patch** to get the [co-op changes](#co-op-changes). Your previous backup stays in the game folder.
+**Already patched?** If v1.0.1 or v1.0.2 still shows **Patched and verified**, your game files are current. If you have v1.0.0, choose **Update patch** to get the [co-op changes](#co-op-changes). Your previous backup stays in the game folder.
 
 ## Install in three steps
 
 1. **Close Magicka.** Download **MagickaFix-Setup.exe** using the link above. You can leave it in Downloads. The source archives on GitHub are for developers.
 2. **Double-click the installer.** It searches Steam libraries, including those on other drives. Check the folder shown. If needed, choose **Browse** and select `Magicka.exe`. To find it in Steam, open Magicka's **Manage** menu and choose **Browse local files**.
-3. **Choose Install patch**, **Set up and install** or **Update patch**, depending on the detected installation. Complete any Microsoft prompts. When you see **Patched and verified**, select **Play on Steam**. Future launches work normally from Steam.
+3. **Choose Install patch**, **Set up and install** or **Update patch**, depending on the detected installation. Complete any Microsoft prompts. When you see **Patched and verified**, select **Play on Steam**. Setup closes when Windows accepts the launch request. If Windows cannot open Steam, select **Try again**. Future launches work normally from Steam.
 
 The installer contains the patch runtime and Mono.Cecil. You do not need a console, PowerShell permissions, Visual Studio, a separate library download or a particular folder name. If you started with the older script instructions, close PowerShell and open the EXE. Leave any existing backups in place.
 
@@ -27,7 +27,7 @@ The installer contains the patch runtime and Mono.Cecil. You do not need a conso
 | **Update available** | Choose **Update patch**. Your previous backup is kept. |
 | **Magicka is running** | Exit the game and select **Check again**. Setup never closes the game. |
 | **Windows denied access** | Verify the game folder and the installer source. If allowed, select **Reopen as admin**. |
-| **Incomplete installation** | Choose **Restore files** before trying again. Setup checks the backup first. |
+| **Ready to reinstall** | Choose **Install patch** to reapply the fixes. Choose **Restore** only if you want to remove the remaining patch files. |
 | **File verification failed** | Use **Copy details** to identify the affected file. Check the Steam build and other mods. Setup refuses to overwrite unrecognized files. |
 
 ### Windows components
@@ -41,13 +41,15 @@ The installer runs on .NET Framework 4.8. The game needs .NET Framework 3.5 and 
 
 ## Restore or update
 
-Close Magicka and reopen the installer. Choose **Restore** and confirm to return to the original game files, including any Large Address Aware flag that was present before patching. To check for an upgrade, download the latest installer and open it. An existing installation of the current patch will be verified.
+Close Magicka and reopen the installer. Choose **Restore** and confirm to undo the current patch. Setup preserves an already restored, supported executable, including its current Large Address Aware flag. To check for an upgrade, download the latest installer and open it. An existing installation of the current patch will be verified.
 
 **Keep `Magicka_fix\.local` inside the game folder.** It holds the backups and installation record. The installer itself can be moved or downloaded again. Restoring the patch leaves your saves, graphics settings and shared Windows components in place.
 
-Before a Steam update or file verification, restore the original files if possible. If Steam has already replaced some files, keep the backup and use **Copy details** to check what changed. Avoid copying an old executable over a new build. New builds need compatibility testing.
+After Steam verifies the game, open the latest installer. Setup recognizes the supported Steam executable with or without the 4 GB flag, even if the flag changed during verification. **Install patch** creates a fresh backup using the recovered executable. A later **Restore** returns you to that state.
 
-## What v1.0.2 includes
+If you see **File verification failed**, choose **Copy details** to identify the file. A new Steam build, an unrelated modification or a damaged backup still requires investigation. Keep your backup and avoid copying an older executable over a new build.
+
+## What v1.0.3 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.

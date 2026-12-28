@@ -43,7 +43,8 @@ if ($PreviousSetup) {
     switch ((Get-FileHash -LiteralPath $exe).Hash) {
         '334B89ECB2B87DE58619593087A94AFFEF294B2EF61B3A28C2DB9ECF9CF9EDA4' { $mode = 'upgrade' }
         '1261B58503B2AE9D21E259A73CD10EFAB0B5F750B012EC42FD88C9203A657B0B' { $mode = 'current' }
-        default { throw 'Expected the published v1.0.0 or v1.0.1 installer.' }
+        '196972CE19EF40FBE9A6CBC7BC6EA016BF7E756F0D0194BF9AE167FE118B8B81' { $mode = 'current' }
+        default { throw 'Expected a published v1.0.0, v1.0.1 or v1.0.2 installer.' }
     }
     Invoke-SetupTests $previous 'prepare'
 }

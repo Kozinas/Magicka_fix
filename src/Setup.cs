@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Magicka Fix")]
 [assembly: AssemblyProduct("Magicka Fix")]
 [assembly: AssemblyCompany("Kozinas")]
-[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
 [assembly: InternalsVisibleTo("SetupTests")]
 
 namespace MagickaFix.Build
@@ -209,16 +209,13 @@ namespace MagickaFix.Build
                 bool running = Process.GetProcessesByName("Magicka").Length > 0;
                 bool installed = state == InstallState.Current;
                 bool partial = state == InstallState.Partial;
-                Result(build, partial ? "Incomplete installation" : installed ? "Patched and verified" :
-                    state == InstallState.Earlier ? "Update available" : "Compatible", !partial);
+                Result(build, partial ? "Ready to reinstall" : installed ? "Patched and verified" :
+                    state == InstallState.Earlier ? "Update available" : "Compatible", true);
                 secondary.Visible = state != InstallState.Clean;
                 secondary.Enabled = !running;
                 if (running)
                     Offer("Magicka is running", "Close the game and select Check again. The installer will never close your game.",
                         "Game running", null);
-                else if (partial)
-                    Offer("Restore the previous installation", "The files match a known but incomplete installation. Restore the originals before installing again.",
-                        "Restore files", delegate { Restore(null, null); });
                 else if (!hasNet || !hasXna)
                 {
                     string source = !hasXna ? (Requirements.LocalXna(folder) == null ?
@@ -226,6 +223,9 @@ namespace MagickaFix.Build
                     Offer("Set up required components", "Follow the Microsoft prompts. Windows may need permission or internet access." + source,
                         installed ? "Set up now" : "Set up and install", Install);
                 }
+                else if (partial)
+                    Offer("Reinstall Magicka Fix", "Steam may have restored game files. Choose Install patch to reapply the fixes and keep your previous backup.",
+                        "Install patch", Install);
                 else if (installed)
                     Offer(success ?? "Magicka Fix is installed", "All patch files are verified. For borderless play, turn off Fullscreen in the game and select your desktop resolution.",
                         "Play on Steam", Play);

@@ -27,9 +27,14 @@ namespace MagickaFix.Build
                 return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
         }
 
+        internal static bool SupportedOriginalExe(string hash)
+        {
+            return hash == Stock || hash == WithLaa;
+        }
+
         internal static void CheckSource(string name, string hash)
         {
-            if (name == Exe && (hash == Stock || hash == WithLaa)) return;
+            if (name == Exe && SupportedOriginalExe(hash)) return;
             if (name == Render && hash == "B43450B31BA5865DB85B9589D7D9AC679D9C1D365B54C6521198B431603CC514") return;
             if (name == Animation && hash == "ADC8233225604AB0C4FCBAA50BB9FD53D558183D94C4518A2A1261D6F5371C62") return;
             if (name == Api && hash == "B59F48E2FA4476574CF620B00F6E15A344B1793980646E5A2B85E3C9D27746FF") return;

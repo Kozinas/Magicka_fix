@@ -91,6 +91,88 @@ internal static class SetupTests
         }
     }
 
+    private static void SetOriginalExe(string game, string source, bool withLaa)
+    {
+        // Only the isolated copy is modified. Verify each fixture against the supported hashes.
+        string file = Path.Combine(game, Rewrite.Exe);
+        byte[] bytes = File.ReadAllBytes(Path.Combine(source, Rewrite.Exe));
+        int flags = BitConverter.ToInt32(bytes, 60) + 22;
+        bytes[flags] = (byte)((bytes[flags] & ~32) | (withLaa ? 32 : 0));
+        File.WriteAllBytes(file, bytes);
+        Assert(Rewrite.Hash(file) == (withLaa ? Rewrite.WithLaa : Rewrite.Stock), "Unexpected EXE fixture");
+    }
+
+    private static void CheckSteamRecovery(string game, string source)
+    {
+        var tool = new Installer(game);
+        string local = Path.Combine(game, "Magicka_fix", ".local");
+        string marker = Path.Combine(local, "active.txt");
+        string runtime = Path.Combine(game, Rewrite.Runtime);
+        SetOriginalExe(game, source, true);
+        tool.Execute("install");
+        string old = File.ReadAllText(marker);
+        string backup = Path.Combine(local, "backups", old, "original");
+        string[] previous = Hashes(backup);
+        foreach (string file in Rewrite.Originals)
+            File.Copy(Path.Combine(source, file), Path.Combine(game, file), true);
+        SetOriginalExe(game, source, false);
+        var stock = Hashes(game);
+        var runtimeHash = Rewrite.Hash(runtime);
+        Assert(tool.Inspect() == InstallState.Partial && tool.Execute("status").Contains("Run Install"),
+            "Steam validation with a different LAA flag was not recognized");
+        using (var form = new SetupWindow(game))
+        {
+            Snapshot(form, "steam-restored");
+            Assert(form.Controls.OfType<Button>().Count(b => b.Text == "Install patch" && b.Enabled) == 1,
+                "Expected the existing Install patch button");
+            Assert(form.Controls.OfType<Button>().Any(b => b.Text == "Restore" && b.Visible && b.Enabled),
+                "Restore unavailable after Steam verification");
+            form.Close();
+        }
+        Assert(stock.SequenceEqual(Hashes(game)) && runtimeHash == Rewrite.Hash(runtime) &&
+            old == File.ReadAllText(marker), "Inspecting or closing setup changed the installation");
+
+        foreach (string file in new[] { Rewrite.Exe, Rewrite.Render, Rewrite.Runtime })
+        {
+            string path = Path.Combine(game, file);
+            byte[] saved = File.ReadAllBytes(path);
+            File.AppendAllText(path, "unknown");
+            var changed = Hashes(game);
+            string changedRuntime = Rewrite.Hash(runtime);
+            Reject(delegate { tool.Execute("install"); }, "Unknown file during reinstall");
+            Reject(delegate { tool.Execute("restore"); }, "Unknown file during recovery");
+            Assert(changed.SequenceEqual(Hashes(game)) && changedRuntime == Rewrite.Hash(runtime) &&
+                File.ReadAllText(marker) == old, "Overwrote an unrecognized file");
+            File.WriteAllBytes(path, saved);
+        }
+        using (File.OpenRead(runtime))
+            Reject(delegate { tool.Execute("install"); }, "Locked previous runtime");
+        Assert(old == File.ReadAllText(marker) && stock.SequenceEqual(Hashes(game)) &&
+            runtimeHash == Rewrite.Hash(runtime), "Failed cleanup damaged the Steam installation");
+        InstallFromWindow(game, "Install patch");
+        string current = File.ReadAllText(marker);
+        Assert(tool.Inspect() == InstallState.Current && old != current, "Reinstall did not complete");
+        Assert(previous.SequenceEqual(Hashes(backup)), "Previous backup was modified");
+        Assert(stock.SequenceEqual(Hashes(Path.Combine(local, "backups", current, "original"))),
+            "New backup should preserve the Steam-restored EXE");
+        tool.Execute("restore");
+        Assert(stock.SequenceEqual(Hashes(game)) && !File.Exists(runtime), "Stock rollback mismatch");
+
+        // Steam can also restore the same stock EXE with a missing runtime.
+        tool.Execute("install");
+        SetOriginalExe(game, source, false);
+        File.Delete(runtime);
+        tool.Execute("install");
+        Assert(tool.Inspect() == InstallState.Current, "Mixed files or missing runtime were not repaired");
+        SetOriginalExe(game, source, true);
+        tool.Execute("restore");
+        Assert(Rewrite.Hash(Path.Combine(game, Rewrite.Exe)) == Rewrite.WithLaa && !File.Exists(runtime),
+            "Restore discarded a supported LAA-only EXE");
+        File.Copy(Path.Combine(source, Rewrite.Exe), Path.Combine(game, Rewrite.Exe), true);
+        Assert(Hashes(source).SequenceEqual(Hashes(game)), "Recovery fixture was not reset");
+        Console.WriteLine("PASS: Steam verification, same Install button, protected files, backups and rollback");
+    }
+
     private static void CheckUpgrade(string game, string source)
     {
         var tool = new Installer(game);
@@ -120,7 +202,7 @@ internal static class SetupTests
             if (args.Length == 4 && args[3] == "current")
             {
                 var existing = new Installer(game);
-                Assert(existing.Inspect() == InstallState.Current, "v1.0.1 should be current");
+                Assert(existing.Inspect() == InstallState.Current, "Installation should be current");
                 var before = Hashes(game);
                 var runtime = Rewrite.Hash(Path.Combine(game, Rewrite.Runtime));
                 InstallFromWindow(game, "Play on Steam");
@@ -128,7 +210,7 @@ internal static class SetupTests
                     "Launching changed the installed files");
                 existing.Execute("restore");
                 Assert(Hashes(args[1]).SequenceEqual(Hashes(game)), "Existing installation restore mismatch");
-                Console.WriteLine("PASS: v1.0.1 works without repatching");
+                Console.WriteLine("PASS: existing co-op patch works without repatching");
             }
             if (args.Length == 4 && args[3] == "upgrade") CheckUpgrade(game, args[1]);
             string steam = Path.Combine(root, "Steam");
@@ -178,6 +260,7 @@ internal static class SetupTests
             Assert(tool.Inspect() == InstallState.Partial, "Interrupted patch undetected");
             tool.Execute("restore");
             Assert(original.SequenceEqual(Hashes(game)) && !File.Exists(Path.Combine(game, Rewrite.Runtime)), "Rollback mismatch");
+            CheckSteamRecovery(game, args[1]);
             using (File.OpenRead(Path.Combine(game, Rewrite.Render)))
                 Reject(delegate { tool.Execute("install"); }, "Locked DLL");
             Assert(original.SequenceEqual(Hashes(game)) && tool.Inspect() == InstallState.Clean, "Locked DLL rollback");

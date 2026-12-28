@@ -79,15 +79,24 @@ namespace MagickaFix.Build
             Require(Rewrite.CheckLaa(After(Rewrite.Exe), false), "Missing LAA flag.");
         }
 
-        void CheckKnownFiles()
+        // Return the exact unpatched EXE found during verification, if any.
+        // Steam can replace an original with the 4 GB flag with the stock executable.
+        string CheckKnownFiles()
         {
             VerifyBackup();
+            string originalExe = null;
             foreach (string name in Files)
             {
                 string hash = Fingerprint(Live(name));
+                if (name == Rewrite.Exe && Rewrite.SupportedOriginalExe(hash))
+                {
+                    originalExe = hash;
+                    continue;
+                }
                 Require(hash == Fingerprint(Before(name)) || hash == Rewrite.Hash(After(name)),
                     "File changed outside this installation: " + name + ". No automatic overwrite.");
             }
+            return originalExe;
         }
 
         bool Installed()
@@ -118,9 +127,17 @@ namespace MagickaFix.Build
         void Restore()
         {
             NotRunning();
-            CheckKnownFiles();
-            foreach (string name in Files.Reverse()) Replace(name, false);
-            Require(Files.All(n => Fingerprint(Live(n)) == Fingerprint(Before(n))), "Restore incomplete.");
+            string originalExe = CheckKnownFiles();
+            // Keep a verified, already restored EXE in place. A reinstall backs up
+            // this exact version, while the earlier backup stays in its own folder.
+            foreach (string name in Files.Reverse())
+            {
+                if (name == Rewrite.Exe && originalExe != null) continue;
+                Replace(name, false);
+            }
+            Require(Files.All(n => Fingerprint(Live(n)) ==
+                (n == Rewrite.Exe && originalExe != null ? originalExe : Fingerprint(Before(n)))),
+                "Restore incomplete.");
             File.Move(active, Path.Combine(backup, "restored.txt"));
         }
 
@@ -182,10 +199,9 @@ namespace MagickaFix.Build
                 Restore();
                 return "Restored and verified all original files.";
             }
-            Require(state != InstallState.Partial, "Partial installation. Run Restore before reapplying.");
             if (action == "install" && state != InstallState.Current)
             {
-                if (state == InstallState.Earlier)
+                if (state == InstallState.Earlier || state == InstallState.Partial)
                 {
                     // Legacy backups did not cover the SDK. Check it before any changes.
                     if (Files == Legacy)
@@ -200,6 +216,8 @@ namespace MagickaFix.Build
             }
             if (state == InstallState.Clean)
                 return "Supported game, no active patch. LAA: " + Rewrite.CheckLaa(Live(Rewrite.Exe), false);
+            if (state == InstallState.Partial)
+                return "Patch incomplete. Known files verified. Run Install to reapply or Restore to remove the patch.";
             if (state == InstallState.Earlier)
                 return "Verified an earlier patch. Run Install to update.";
             return "Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Co-op hooks verified. Backup: " + Before("");

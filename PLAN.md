@@ -1,6 +1,6 @@
 # Magicka Fix project plan
 
-The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses loading memory use, GameSparks retries, co-op session recovery and borderless display. The [v1.0.2 installer](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.2) includes the co-op changes from v1.0.1 and closes after handing off to Steam. Live co-op testing is pending.
+The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses loading memory use, GameSparks retries, co-op session recovery and borderless display. The [v1.0.3 installer](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.3) includes the co-op changes from v1.0.1, closes after handing off to Steam and supports reinstallation after Steam verification. Live co-op testing is pending.
 
 ## Investigation and implementation
 
@@ -113,3 +113,12 @@ The public [v1.0.1 installer](https://github.com/Kozinas/Magicka_fix/releases/do
 - [x] Publish [v1.0.2](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.2) and verify its downloadable installer and SHA-256 checksum against the tested build.
 
 The GUI tests exercised the Steam launch button with a simulated shell response. Automatic closure after a live Steam launch and the behavior of the Windows taskbar during a real game session remain unverified.
+
+## Steam verification recovery in v1.0.3
+
+- [x] Reproduce the rejection of a Steam-restored executable when the saved original already had the 4 GB flag.
+- [x] Recognize both supported executable hashes. Retain backup checks and reject unknown files.
+- [x] Reuse **Install patch** after Steam restores files. Keep **Restore** available and preserve the previous backup.
+- [x] Test recovery, cancellation, rollback, and refusal to overwrite unrecognized files on copies.
+- [x] Verify the packaged installer and update the player guide.
+- [ ] Publish v1.0.3 and verify both public downloads.
