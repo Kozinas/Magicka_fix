@@ -1,16 +1,16 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.0 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.1 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.1) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.1/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**Looking for the co-op fixes?** The [co-op changes](#unreleased-co-op-changes) are currently available in the source code on `main` only. Running the v1.0.0 installer again will leave multiplayer loading and reconnection behavior unchanged.
+**Upgrading from v1.0.0?** Close Magicka, open the new installer and choose **Update patch**. Your existing backup stays in the game folder. Version 1.0.1 includes [co-op loading and disconnect fixes](#co-op-changes).
 
 ## Install in three steps
 
 1. **Close Magicka.** Download **MagickaFix-Setup.exe** using the link above. You can leave it in Downloads. The source archives on GitHub are for developers.
 2. **Double-click the installer.** It searches Steam libraries, including those on other drives. Check the folder shown. If needed, choose **Browse** and select `Magicka.exe`. To find it in Steam, open Magicka's **Manage** menu and choose **Browse local files**.
-3. **Select Install patch** or **Set up and install**. Complete any Microsoft prompts. When you see **Patched and verified**, select **Play on Steam**. Future launches work normally from Steam.
+3. **Choose Install patch**, **Set up and install** or **Update patch**, depending on the detected installation. Complete any Microsoft prompts. When you see **Patched and verified**, select **Play on Steam**. Future launches work normally from Steam.
 
 The installer contains the patch runtime and Mono.Cecil. You do not need a console, PowerShell permissions, Visual Studio, a separate library download or a particular folder name. If you started with the older script instructions, close PowerShell and open the EXE. Leave any existing backups in place.
 
@@ -45,7 +45,7 @@ Close Magicka and reopen the installer. Choose **Restore** and confirm to return
 
 Before a Steam update or file verification, restore the original files if possible. If Steam has already replaced some files, keep the backup and use **Copy details** to check what changed. Avoid copying an old executable over a new build. New builds need compatibility testing.
 
-## What v1.0.0 includes
+## What v1.0.1 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -53,7 +53,9 @@ Before a Steam update or file verification, restore the original files if possib
 - **Handles Winsock error 10055 in `GameSparks.dll`.** If a connection attempt fails synchronously with this error in either DNS callback, the patch closes the failed socket and lets the existing SDK callback report the error. Other exceptions still propagate.
 - **Closes sockets after a failed stream setup.** If the peer disconnects during setup, GameSparks now releases that attempt's socket before notifying the error handler. The handler can open a replacement connection without the old cleanup closing it. The patch leaves established connections and certificate checks unchanged.
 - **Enables Large Address Aware (LAA)** in `Magicka.exe`. This lets the 32-bit game address up to 4 GiB of virtual memory on 64-bit Windows. Individual allocations can still fail.
-- **Loads robes on demand in offline games.** The game preloads the default wizard and loads other avatars from the profile when first requested. The first switch to a new robe may briefly pause the game. Multiplayer keeps the original preload behavior.
+- **Loads robes on demand in single-player and co-op.** The default wizard loads first. The first request for another robe may cause a brief pause.
+- **Releases stale level references** after the last owner unloads a level.
+- **Stops waiting for a disconnected session** when the client is disposed or replaced, or when Magicka exits. The patch also stops menu navigation from looping at the last page.
 - **Reuses XNA effect templates.** Four constructors in `PolygonHead.dll` and `XNAnimation.dll` use XNA 3.1 cloning. Each effect keeps its own parameters. The game still selects the shader variant. Templates are released when the graphics device or effect pool is disposed.
 
 The installer also places `MagickaFix.dll` next to `Magicka.exe`. Keep it there until you restore the original files. The patch leaves saves, graphics settings, DirectX, Steam API files and launch options alone.
@@ -72,7 +74,7 @@ For a regular window at desktop resolution, add `-magicka-framed` to **Steam →
 
 The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-The standalone installer was tested on game copies in a second Steam library. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
+The standalone installer was tested on game copies in a second Steam library. The **Update patch** test upgraded v1.0.0 to v1.0.1, verified the co-op changes and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 
@@ -104,11 +106,11 @@ In a live Steam session on a 1920×1080 display, the framed window had a 1920×1
 
 The XNA tests switch between desktop and smaller resolutions twice, check the back buffer and client size, and repeat with `-magicka-framed`. They also check that both icons contain visible pixels and that the window timer clears the temporary taskbar identity. The automated tests use a separate window and leave the actual desktop mode unchanged.
 
-## Unreleased co-op changes
+## Co-op changes
 
-Two host crashes returned `0x8007000E` while XNA was copying a graphics effect. One occurred during a scene change and the other while loading equipment for a player avatar. The development build reduces memory use in both paths.
+Two host crashes returned `0x8007000E` while XNA was copying a graphics effect. One occurred during a scene change and the other while loading equipment for a player avatar. Version 1.0.1 targets both loading paths.
 
-| Situation | What changes on `main` |
+| Situation | What changes in v1.0.1 |
 | --- | --- |
 | Loading a co-op game | The game preloads the default wizard. It loads other robes on first use, including requests by profile ID. The first use of a robe may briefly pause the game. |
 | Changing levels | Once the last owner releases a level, the patch removes stale XNA references to that level, its model and disposed graphics resources. Live resources stay available to other owners. |
@@ -117,7 +119,7 @@ Two host crashes returned `0x8007000E` while XNA was copying a graphics effect. 
 
 In a separate XNA process, we loaded and unloaded the same Havindr level ten times. These figures cover the test process after garbage collection.
 
-| Measurement after ten cycles | v1.0.0 | Development build |
+| Measurement after ten cycles | v1.0.0 | v1.0.1 |
 | --- | ---: | ---: |
 | Entries left in the XNA tracking list | 3,320 | 0 |
 | Managed memory | 18.8 MiB | 2.2 MiB |

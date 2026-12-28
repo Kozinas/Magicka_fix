@@ -32,12 +32,14 @@ jobs:
             exit 0
           fi
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
-          **Download MagickaFix-Setup.exe below.** Close Magicka and double-click the installer. You can run it from Downloads. Choose **Install patch** or **Set up and install**. Reopen it for **Restore**.
+          **Download MagickaFix-Setup.exe below.** Close Magicka and double-click the installer. You can run it from Downloads. Choose **Install patch** or **Set up and install**. If a previous version is installed, choose **Update patch**. Reopen the installer for **Restore**.
 
           Supports Magicka 1.10.4.2, Steam build 4143032, on 64-bit Windows. The app includes the patch runtime and Mono.Cecil. It checks .NET Framework 3.5 and XNA 3.1 and can start Microsoft setup when needed. It leaves saves and graphics settings unchanged.
 
           This unofficial Windows installer is unsigned. The SHA-256 file is provided for verification. GitHub also lists source archives for developers.
           EOF
+          printf '\n' >> "$RUNNER_TEMP/notes.md"
+          jq -r '.notes[]?' .github/release.json >> "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Magicka Fix $tag for Windows" --notes-file "$RUNNER_TEMP/notes.md" \
             MagickaFix-Setup.exe MagickaFix-Setup.exe.sha256

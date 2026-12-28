@@ -1,4 +1,13 @@
 {
-  "tag": "v1.0.0",
-  "sha256": "334b89ecb2b87de58619593087a94affef294b2ef61b3a28c2db9ecf9cf9eda4"
+  "tag": "v1.0.1",
+  "sha256": "1261b58503b2ae9d21e259a73cd10efab0b5f750b012ec42fd88c9203a657b0b",
+  "notes": [
+    "### Co-op changes in v1.0.1",
+    "",
+    "- Load additional robes on demand in multiplayer and release stale XNA references after level changes.",
+    "- Stop waiting for a sync message when the game replaces or disposes the client, or starts shutting down.",
+    "- Prevent lobby navigation from looping when there is no previous page.",
+    "",
+    "The installer passed fresh installation, upgrade from v1.0.0 and restore tests on game copies. Live co-op transitions and recovery after a host crash still need testing."
+  ]
 }

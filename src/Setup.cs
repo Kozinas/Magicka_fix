@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Magicka Fix")]
 [assembly: AssemblyProduct("Magicka Fix")]
 [assembly: AssemblyCompany("Kozinas")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 [assembly: InternalsVisibleTo("SetupTests")]
 
 namespace MagickaFix.Build
@@ -22,6 +22,7 @@ namespace MagickaFix.Build
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
+        internal static readonly string VersionText = typeof(Setup).Assembly.GetName().Version.ToString(3);
         private static Assembly cecil;
         internal static void Initialize()
         {
@@ -86,7 +87,7 @@ namespace MagickaFix.Build
             var banner = Box(0, 0, 650, 88, Ink);
             Caption(banner, "Magicka Fix", 25, 11, 350, 43, 21, Color.White, true);
             Caption(banner, "Unofficial patch for Magicka 1.10.4.2", 28, 54, 460, 22, 10, Color.Lavender, false);
-            Caption(banner, "STEAM   /   1.0.0", 469, 31, 152, 26, 10, Color.FromArgb(246, 201, 114), true)
+            Caption(banner, "STEAM   /   " + Setup.VersionText, 469, 31, 152, 26, 10, Color.FromArgb(246, 201, 114), true)
                 .TextAlign = ContentAlignment.MiddleRight;
             Caption(this, "Game folder", 28, 104, 270, 23, 10, Ink, true);
             path = Caption(this, "", 28, 129, 472, 27, 10, Muted, false);
@@ -328,7 +329,7 @@ namespace MagickaFix.Build
         {
             try
             {
-                Clipboard.SetText("Magicka Fix 1.0.0" + Environment.NewLine + heading.Text + Environment.NewLine +
+                Clipboard.SetText("Magicka Fix " + Setup.VersionText + Environment.NewLine + heading.Text + Environment.NewLine +
                     build.Text + " | .NET 3.5 " + net.Text + " | XNA 3.1 " + xna.Text + Environment.NewLine + report);
                 details.Text = "Copied";
             }

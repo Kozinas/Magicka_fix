@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([string] $PreviousSetup)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -22,11 +22,27 @@ foreach ($path in $game,$portable,"$dir\Steam\steamapps") { [void][IO.Directory]
 foreach ($name in 'Magicka.exe','GameSparks.dll','GameSparks.Api.dll','XNAnimation.dll','PolygonHead.dll') {
     Copy-Item -LiteralPath "$source\$name" -Destination $game
 }
+function Invoke-SetupTests([string] $Folder, [string] $Mode) {
+    Push-Location -LiteralPath $Folder
+    try {
+        & "$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /warnaserror+ /platform:x86 /r:MagickaFix-Setup.exe /out:SetupTests.exe "$PSScriptRoot\SetupTests.cs"
+        if ($LASTEXITCODE) { throw 'Setup test build failed.' }
+        & .\SetupTests.exe $dir $source "$(Split-Path -Parent $repo)\Dependencies\xnafx31_redist.msi" $Mode
+        if ($LASTEXITCODE) { throw "Setup tests failed during $Mode." }
+    } finally { Pop-Location }
+}
+
+$mode = 'clean'
+if ($PreviousSetup) {
+    # Run each installer in a separate process so each test uses its own embedded runtime.
+    $previous = [IO.Directory]::CreateDirectory((Join-Path $dir 'Previous')).FullName
+    $exe = Join-Path $previous 'MagickaFix-Setup.exe'
+    Copy-Item -LiteralPath $PreviousSetup -Destination $exe
+    if ((Get-FileHash -LiteralPath $exe).Hash -ne '334B89ECB2B87DE58619593087A94AFFEF294B2EF61B3A28C2DB9ECF9CF9EDA4') {
+        throw 'Expected the official repository release of Magicka Fix v1.0.0.'
+    }
+    Invoke-SetupTests $previous 'prepare'
+    $mode = 'upgrade'
+}
 Copy-Item -LiteralPath "$local\release\MagickaFix-Setup.exe" -Destination $portable
-Push-Location -LiteralPath $portable
-try {
-    & "$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /warnaserror+ /platform:x86 /r:MagickaFix-Setup.exe /out:SetupTests.exe "$PSScriptRoot\SetupTests.cs"
-    if ($LASTEXITCODE) {throw 'Setup test build failed.'}
-    & .\SetupTests.exe $dir $source "$(Split-Path -Parent $repo)\Dependencies\xnafx31_redist.msi"
-    if ($LASTEXITCODE) {throw 'Setup tests failed.'}
-} finally { Pop-Location }
+Invoke-SetupTests $portable $mode

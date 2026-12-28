@@ -1,6 +1,6 @@
 # Magicka Fix project plan
 
-The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses loading memory use, GameSparks retries, co-op session recovery and borderless display. The published installer is [v1.0.0](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.0). The co-op changes below are in development.
+The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses loading memory use, GameSparks retries, co-op session recovery and borderless display. The [v1.0.1 installer](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.1) includes the co-op changes below. Live co-op testing is pending.
 
 ## Investigation and implementation
 
@@ -95,3 +95,10 @@ The patch targets Magicka 1.10.4.2 on Windows, Steam build 4143032. It addresses
 - [x] Distinguish the published installer from the development build in the player guide.
 - [x] Document automated coverage and the [live co-op checks](BUILDING.md#live-co-op-checks).
 - [x] Verify the documentation links and confirm the source update leaves the release manifest and tag unchanged.
+
+## Windows installer v1.0.1
+
+- [x] Package the co-op fixes and use the executable version in the window and diagnostic report.
+- [x] Exercise a clean install, the v1.0.0 upgrade button and exact rollback on copies. Run the runtime tests.
+- [ ] Verify the tag, release notes, download links and SHA-256 checksum.
+- [ ] Publish the installer, download it from GitHub and compare it with the local copy.

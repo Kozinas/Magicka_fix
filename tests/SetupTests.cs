@@ -42,6 +42,47 @@ internal static class SetupTests
         return Rewrite.Originals.Select(file => Rewrite.Hash(Path.Combine(path, file))).ToArray();
     }
 
+    private static void InstallFromWindow(string game, string action)
+    {
+        using (var form = new SetupWindow(game))
+        {
+            form.ShowInTaskbar = false;
+            form.Opacity = 0;
+            form.Show();
+            Application.DoEvents();
+            Snapshot(form, action == "Update patch" ? "upgrade" : "ready");
+            var install = form.Controls.OfType<Button>().Single(b => b.Text == action);
+            install.PerformClick();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!install.Enabled && clock.ElapsedMilliseconds < 30000)
+            {
+                Thread.Sleep(20);
+                Application.DoEvents();
+            }
+            Snapshot(form, "installed");
+            Assert(install.Text == "Play on Steam", action + " button failed");
+            form.Close();
+        }
+    }
+
+    private static void CheckUpgrade(string game, string source)
+    {
+        var tool = new Installer(game);
+        Assert(tool.Inspect() == InstallState.Earlier, "Previous release was not detected");
+        string local = Path.Combine(game, "Magicka_fix", ".local");
+        string marker = Path.Combine(local, "active.txt");
+        string previous = File.ReadAllText(marker);
+        InstallFromWindow(game, "Update patch");
+        Assert(tool.Inspect() == InstallState.Current && tool.Execute("status").Contains("Co-op hooks verified"),
+            "Upgraded installation lacks co-op fixes");
+        Assert(File.ReadAllText(marker) != previous &&
+            Directory.Exists(Path.Combine(local, "backups", previous, "original")), "Previous backup lost");
+        tool.Execute("restore");
+        Assert(Hashes(source).SequenceEqual(Hashes(game)) && !File.Exists(Path.Combine(game, Rewrite.Runtime)),
+            "Upgrade restoration mismatch");
+        Console.WriteLine("PASS: GUI upgrade from v1.0.0, co-op checks, previous backup and exact restoration");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -50,6 +91,13 @@ internal static class SetupTests
             Setup.Initialize();
             var root = Path.GetFullPath(args[0]);
             var game = Path.Combine(root, "Second library", "steamapps", "common", "Magicka");
+            if (args.Length == 4 && args[3] == "prepare")
+            {
+                Assert(typeof(Setup).Assembly.GetName().Version.ToString() == "1.0.0.0", "Wrong previous version");
+                new Installer(game).Execute("install");
+                return 0;
+            }
+            if (args.Length == 4 && args[3] == "upgrade") CheckUpgrade(game, args[1]);
             string steam = Path.Combine(root, "Steam");
             Console.WriteLine("Detected local Steam game: " + (GameLocation.Find() != null));
             Assert(GameLocation.InSteam(steam) == game, "Secondary Steam library with spaces");
@@ -88,25 +136,7 @@ internal static class SetupTests
             File.AppendAllText(bundled, "changed");
             Assert(Requirements.LocalXna(game) == null, "Tampered XNA package accepted");
             Assert(original.SequenceEqual(Hashes(game)), "Check changed the game");
-            using (var form = new SetupWindow(game))
-            {
-                form.ShowInTaskbar = false;
-                form.Opacity = 0;
-                form.Show();
-                Application.DoEvents();
-                Snapshot(form, "ready");
-                var install = form.Controls.OfType<Button>().Single(b => b.Text == "Install patch");
-                install.PerformClick();
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                while (!install.Enabled && clock.ElapsedMilliseconds < 30000)
-                {
-                    Thread.Sleep(20);
-                    Application.DoEvents();
-                }
-                Snapshot(form, "installed");
-                Assert(install.Text == "Play on Steam", "Install button failed");
-                form.Close();
-            }
+            InstallFromWindow(game, "Install patch");
             Assert(tool.Inspect() == InstallState.Current, "GUI installation incomplete");
             var patched = Hashes(game);
             tool.Execute("install");

@@ -1,6 +1,6 @@
 # Developer guide
 
-Players can use the [published Windows installer](README.md#install-in-three-steps). This guide covers building and testing the source on `main`, including the [unreleased co-op changes](README.md#unreleased-co-op-changes). Record the commit from `git rev-parse --short HEAD` with each test result. A local build can still display the previous release number.
+Players can use the [published Windows installer](README.md#install-in-three-steps). This guide covers building and testing the source on `main`, including the [co-op changes](README.md#co-op-changes). Record the commit from `git rev-parse --short HEAD` with each test result. A local build can still display the previous release number.
 
 ## Build a single Windows executable
 
@@ -37,7 +37,11 @@ The runtime suite runs the following tests on patched copies without joining a S
 | [Scenes.cs](tests/Scenes.cs) | Two owners share a real level. Its effects survive the first unload and the previous level becomes collectible after the last owner releases it. | Alternates two Havindr levels over four cycles. The ten-cycle measurements in the README came from a separate comparison. |
 | [ClientSync.cs](tests/ClientSync.cs) | The real empty-queue wait stays active until client replacement, disposal or shutdown is signalled. The x86 runtime compiles the modified menu and exit methods. | Simulates session changes and flags. It does not run the full Steam disconnect or menu flow. |
 
-To check an upgrade, use a disposable copy with v1.0.0 installed and its matching backup. Confirm the development installer offers **Update patch**, apply it, then check the result with the newly built CLI. Status should include `Co-op hooks verified`. Restore and compare all five original files by SHA-256.
+To test the upgrade, pass a copy of the [published v1.0.0 installer](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.0/MagickaFix-Setup.exe). The test checks its SHA-256, installs the old version on a disposable copy, clicks **Update patch** in the new version and checks the co-op hooks, previous backup and restoration hashes. It then runs the clean installation tests.
+
+```powershell
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.0\MagickaFix-Setup.exe
+```
 
 ### Live co-op checks
 
