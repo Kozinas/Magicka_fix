@@ -31,9 +31,21 @@ namespace MagickaFix
 
         private static readonly List<Template> templates = new List<Template>();
 
+        public static Effect LoadShader(ContentManager content, string name)
+        {
+            return ContentEffects.Load(content, name);
+        }
+
+        public static Effect LocalDummy(GraphicsDevice device, EffectPool pool)
+        {
+            return ContentEffects.Find(device, pool, null);
+        }
+
         public static Effect GetTemplate(GraphicsDevice device, byte[] code,
                                          CompilerOptions options, EffectPool pool)
         {
+            Effect shared = ContentEffects.Find(device, pool, code);
+            if (shared != null) return shared;
             lock (templates)
             {
                 foreach (Template entry in templates)

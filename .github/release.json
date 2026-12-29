@@ -1,15 +1,16 @@
 {
-  "tag": "v1.0.7",
-  "sha256": "0dc36a13552a314068f3bc4b9a6c5e7586636fcf1a97812d92ab076f2eb15766",
+  "tag": "v1.0.8",
+  "sha256": "9554158b3b8b1f314e1e29d04ca769f44f44ce0dc62a81dc00277d8295b652db",
   "notes": [
-    "### Equipment and model effects in v1.0.7",
+    "### Chapter startup and shared effects in v1.0.8",
     "",
-    "- Open v1.0.7 and choose **Update patch** for any version from v1.0.0 through v1.0.6. Setup keeps the previous backup.",
-    "- Uses address-aware DirectX 9 templates for model effects without a shared pool. This targets crashes in the XNA effect copy constructor, including equipment loaded at the start of Battlefield.",
-    "- Automatically uses the system copy of d3dx9_43.dll or d3dx9_42.dll when available. Pooled effects stay with XNA. No system DLLs, graphics settings or save files are changed.",
+    "- Open v1.0.8 and choose **Update patch** for any version from v1.0.0 through v1.0.7. Setup keeps the previous backup.",
+    "- Targets crashes while preparing NPC invisibility and creating health bars during cutscenes. The change applies across chapters.",
+    "- Keeps camera updates, character models and 25 content shaders together using an address-aware DirectX 9 pool. No system files, graphics settings or saves are replaced.",
+    "- Uses the installed d3dx9_43.dll or d3dx9_42.dll. If neither is available or the shader set fails validation, the group stays on XNA's original path and the new protection is inactive.",
     "",
-    "In a separate 32-bit loading test with restricted address space, v1.0.6 loaded 60 or 62 of 136 item models before failing. The packaged update loaded all 136 in both orders. The stress test produced an access violation on v1.0.6, while the original game reported a memory allocation error in the same constructor.",
+    "With limited low address space, v1.0.7 failed after 81 invisibility copies or 49 interface copies in separate tests. The packaged update completed 768 and 192 respectively. Camera updates, clone independence, reset and rollback passed on copies.",
     "",
-    "Without a compatible system library, the original XNA path remains available and this mitigation is inactive. Real campaign and co-op testing is still needed. Other allocation and device failures remain possible."
+    "Live campaign and co-op verification is still pending. Other causes of allocation failures, device loss and crashes remain possible."
   ]
 }

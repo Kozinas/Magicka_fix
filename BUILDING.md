@@ -31,13 +31,32 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 
 The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
 
-The suite accepts the published installers from v1.0.0 through v1.0.6 for [upgrade tests](#automated-co-op-checks).
+The suite accepts the published installers from v1.0.0 through v1.0.7 for [upgrade tests](#automated-co-op-checks).
+
+### Shared shader tests
+
+[ContentEffects.cs](src/ContentEffects.cs) prepares one pool per graphics device for 25 content assets and the local XNAnimation character shader. The catalog includes the renderer's camera source, mist and the 23 direct Effect subclasses. [Rewrite.cs](src/Rewrite.cs) checks every shader load against that catalog and redirects the local camera source on device reset. The global lighting pool keeps its original provider.
+
+The factory creates the new native pool and its effects in the same D3DX module. It preserves the XNA pool identity for managed lookups. A temporary content manager reads the original bytecode and releases the temporary XNA objects. A missing asset or a mismatched catalog during group preparation discards the partial group. The original loader then handles requests for the device. Missing game assets can still cause normal game loading errors.
+
+[EffectRendering.cs](tests/EffectRendering.cs) checks two NPCs, health bars, the camera and a skinned character. It changes View, Projection and ViewProjection independently, verifies local Bloat values, resets the device, recreates the camera and unloads the content manager. An incomplete catalog on a second device exercises group fallback. Separate test builds simulated missing D3DX9_43 and missing both newer DLLs without changing Windows.
+
+A separate x86 harness restricted new virtual address reservations below 2 GiB to a 4 MiB budget. This is a synthetic test. Existing heap capacity remained available. The real dumps do not contain a complete address map.
+
+| Workload | v1.0.7 | Packaged v1.0.8 |
+| --- | --- | --- |
+| NPC invisibility | 81 copies, then 0x8007000E in Effect | 768 copies plus four UI effects |
+| Health bars | 49 copies, then 0x80131509 in EffectParameter | 192 copies |
+
+Both error codes and the affected XNA methods matched the two game dumps. The production update also completed both tests with no additional low range left for new reservations. These counts do not predict a live memory limit.
+
+For live testing, enter chapter 7 from the previous chapter and again from the menu. Check the cutscene, health bars, invisible characters, camera movement and shadows. Repeat with a second player and check for visual changes after switching windows.
 
 ### Equipment and rendering tests
 
 [EffectFactory.cs](src/EffectFactory.cs) uses the [D3DXFX_LARGEADDRESSAWARE flag](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dxfx) on templates that have no effect pool. The flag on Magicka.exe alone did not protect the old effect constructor in the equipment test. The factory uses the x86 Windows system directory, preferring D3DX9_43 and then D3DX9_42. No native library ships in the installer. The Steam DirectX installer includes the August 2009 x86 package for D3DX9_42.
 
-The native interface uses the device pointer from XNA 3.1 and transfers each new effect to XNA's own GetManagedObject method for resource tracking. XNA stores the bytecode and options for recreation. Missing compatible libraries or incompatible binding metadata leave XNA in charge of creation. A shared EffectPool always stays with the original provider. This change does not cover every effect loaded from a content file.
+The native interface uses the device pointer from XNA 3.1 and transfers each new effect to XNA's own GetManagedObject method for resource tracking. XNA stores the bytecode and options for recreation. Missing compatible libraries or incompatible binding metadata leave XNA in charge of creation. In v1.0.7 a shared EffectPool always stayed with the original provider. This change does not cover every effect loaded from a content file.
 
 [EffectRendering.cs](tests/EffectRendering.cs) loads 17 Battlefield equipment models with eight independent content managers. It checks all 136 effects, resets the device, unloads one owner and then checks the remaining owners. It also draws a test shader, reads back colors before and after reset, checks independent clone lifetimes and verifies which module owns each native effect. The test covers the installed providers and simulates the missing-provider path without removing Windows components.
 
@@ -105,6 +124,7 @@ The GUI suite injects a substitute for the Windows shell call. It checks the exa
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.4\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.5\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.6\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.7\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

@@ -186,14 +186,15 @@ internal static class SetupTests
             Rewrite.HasModelCleanup(Path.Combine(game, Rewrite.Exe)) &&
             Rewrite.HasGeometryCleanup(Path.Combine(game, Rewrite.Render)) &&
             Rewrite.HasChapterCleanup(Path.Combine(game, Rewrite.Exe)) &&
-            Rewrite.HasEffectFactory(Path.Combine(game, Rewrite.Runtime)),
+            Rewrite.HasEffectFactory(Path.Combine(game, Rewrite.Runtime)) &&
+            Rewrite.HasContentEffects(Path.Combine(game, Rewrite.Exe), Path.Combine(game, Rewrite.Render)),
             "Upgraded installation lacks a runtime fix");
         Assert(File.ReadAllText(marker) != previous &&
             Directory.Exists(Path.Combine(local, "backups", previous, "original")), "Previous backup lost");
         tool.Execute("restore");
         Assert(Hashes(source).SequenceEqual(Hashes(game)) && !File.Exists(Path.Combine(game, Rewrite.Runtime)),
             "Upgrade restoration mismatch");
-        Console.WriteLine("PASS: GUI upgrade, effect factory, chapter cleanup, model cleanup and co-op checks, previous backup and exact restoration");
+        Console.WriteLine("PASS: GUI upgrade, shared shaders, effect factory, chapter cleanup, model cleanup and co-op checks, previous backup and exact restoration");
     }
 
     [STAThread]

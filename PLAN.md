@@ -172,3 +172,15 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Install v1.0.7 locally without launching Magicka. Verify the original backup, installed files, saves, settings and DirectX libraries.
 - [x] Publish [v1.0.7](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.7) and verify both public downloads. The installer matched the tested local EXE byte for byte and the SHA-256 file matched the release manifest.
 - [ ] Verify a live save load and campaign transitions.
+
+## Chapter startup and XNA shader copies in v1.0.8
+
+- [x] Reproduce both the NPC invisibility allocation failure and the health bar parameter failure on v1.0.7.
+- [x] Trace shared parameters and camera updates across the content effects.
+- [x] Preserve the original shader code and pooling semantics while changing how XNA creates copies.
+- [x] Verify both failing paths under address pressure, including camera changes, resource lifetimes and fallback.
+- [x] Test the packaged installer, previous versions, Steam recovery and exact rollback.
+- [x] Document results and limitations in English.
+- [x] Install v1.0.8 locally without starting Magicka. Verify the original backup, installed files, settings, saves and DirectX libraries.
+- [ ] Publish v1.0.8 and verify the installer and checksum downloads.
+- [ ] Verify chapter 7 startup, health bars, invisible characters and camera motion in a live game.

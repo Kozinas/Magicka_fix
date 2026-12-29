@@ -494,6 +494,85 @@ namespace MagickaFix.Build
             il.InsertBefore(gc, il.Create(OpCodes.Call, retire));
         }
 
+        static void LoadContentEffects(ModuleDefinition mod, TypeDefinition runtime)
+        {
+            var load = mod.ImportReference(Method(runtime, "LoadShader"));
+            var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var method in mod.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody))
+            foreach (var instruction in method.Body.Instructions)
+            {
+                var call = instruction.Operand as GenericInstanceMethod;
+                if (call == null || call.Name != "Load" || call.GenericArguments.Count != 1 ||
+                    call.GenericArguments[0].FullName != "Microsoft.Xna.Framework.Graphics.Effect") continue;
+                string name = instruction.Previous.Operand as string;
+                Require(instruction.OpCode == OpCodes.Callvirt &&
+                    call.DeclaringType.FullName == "Microsoft.Xna.Framework.Content.ContentManager" &&
+                    instruction.Previous.OpCode == OpCodes.Ldstr && name != null &&
+                    name.StartsWith("Shaders/", StringComparison.OrdinalIgnoreCase) && names.Add(name),
+                    "Unexpected shader load.");
+                instruction.OpCode = OpCodes.Call;
+                instruction.Operand = load;
+            }
+            var supported = Method(runtime.Module.GetType("MagickaFix.ContentEffects"), ".cctor")
+                .Body.Instructions.Where(i => i.OpCode == OpCodes.Ldstr).Select(i => "Shaders/" + (string)i.Operand);
+            Require(names.Count == 25 && names.SetEquals(supported), "Unexpected shader catalog.");
+        }
+
+        // Only the local dummy is cloned from a content asset. Reuse its
+        // template on reset so the camera stays in the same pool as the models.
+        static void ResetLocalDummy(ModuleDefinition mod, TypeDefinition runtime)
+        {
+            var manager = mod.GetType("PolygonHead.RenderManager");
+            var dummy = mod.GetType("PolygonHead.Effects.DummyEffect");
+            var reset = Method(manager, "OnGraphicsDeviceReset").Body.Instructions;
+            var create = reset.Single(i => i.OpCode == OpCodes.Newobj &&
+                i.Next.OpCode == OpCodes.Stfld && ((FieldReference)i.Next.Operand).Name == "mLocalDummy");
+            var original = (MethodReference)create.Operand;
+            Require(original.DeclaringType == dummy && original.Parameters.Count == 2 &&
+                original.Parameters[1].ParameterType.FullName == "Microsoft.Xna.Framework.Graphics.EffectPool",
+                "Unexpected local dummy recreation.");
+            var clone = dummy.Methods.Single(m => m.IsConstructor && m.Parameters.Count == 2 &&
+                m.Parameters[1].ParameterType.FullName == "Microsoft.Xna.Framework.Graphics.Effect");
+            var factory = new MethodDefinition("MagickaFixLocalDummy", MethodAttributes.Private |
+                MethodAttributes.Static | MethodAttributes.HideBySig, dummy);
+            manager.Methods.Add(factory);
+            foreach (var p in original.Parameters) factory.Parameters.Add(new ParameterDefinition(p.ParameterType));
+            var source = new VariableDefinition(clone.Parameters[1].ParameterType);
+            factory.Body.Variables.Add(source);
+            var il = factory.Body.GetILProcessor();
+            var legacy = il.Create(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Call, mod.ImportReference(Method(runtime, "LocalDummy")));
+            il.Emit(OpCodes.Stloc, source);
+            il.Emit(OpCodes.Ldloc, source);
+            il.Emit(OpCodes.Brfalse, legacy);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldloc, source);
+            il.Emit(OpCodes.Newobj, clone);
+            il.Emit(OpCodes.Ret);
+            il.Append(legacy);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Newobj, original);
+            il.Emit(OpCodes.Ret);
+            create.OpCode = OpCodes.Call;
+            create.Operand = factory;
+        }
+
+        internal static bool HasContentEffects(string exe, string render)
+        {
+            using (var game = ModuleDefinition.ReadModule(exe))
+            using (var graphics = ModuleDefinition.ReadModule(render))
+            {
+                var manager = graphics.GetType("PolygonHead.RenderManager");
+                return Method(manager, "OnGraphicsDeviceReset").Body.Instructions.Any(i =>
+                        Calls(i, manager.FullName, "MagickaFixLocalDummy")) &&
+                    game.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody)
+                        .SelectMany(m => m.Body.Instructions).Count(i =>
+                            Calls(i, "MagickaFix.Runtime", "LoadShader")) == 25;
+            }
+        }
+
         internal static bool HasEffectFactory(string file)
         {
             using (var mod = ModuleDefinition.ReadModule(file))
@@ -769,6 +848,7 @@ namespace MagickaFix.Build
                             DeferAvatars(mod, runtime);
                             AttachLevelCleanup(mod, runtime);
                             ChapterCleanup(mod, runtime);
+                            LoadContentEffects(mod, runtime);
                             CancelAbandonedSync(mod);
                             AttachDisplay(mod, library.MainModule.GetType("MagickaFix.Display"));
                         }
@@ -787,6 +867,7 @@ namespace MagickaFix.Build
                             else
                             {
                                 StreamGeometry(mod);
+                                ResetLocalDummy(mod, runtime);
                                 foreach (string effect in new[] { "RenderDeferredEffect",
                                     "SkinnedModelDeferredEffect", "SkinnedModelDeferredNormalMappedEffect" })
                                     CacheEffect(mod.GetType("PolygonHead.Effects." + effect), factory);
@@ -816,6 +897,8 @@ namespace MagickaFix.Build
                             mod.Attributes == attributes, "Unexpected CLR dependencies or architecture.");
                     }
                 }
+                Require(HasContentEffects(Path.Combine(dest, Exe), Path.Combine(dest, Render)),
+                    "Shared shader verification failed.");
             }
         }
     }

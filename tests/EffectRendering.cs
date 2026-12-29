@@ -146,7 +146,105 @@ class EffectRendering
         Console.WriteLine("Equipment OK, {0} simultaneous effects and separate unloads", effects.Count);
     }
 
-    static void Test(GraphicsDevice device, string game)
+
+    static Services ShaderServices(GraphicsDevice device)
+    {
+        var services = new Services();
+        services.Manager = (GraphicsDeviceManager)System.Runtime.Serialization.FormatterServices
+            .GetUninitializedObject(typeof(GraphicsDeviceManager));
+        GC.SuppressFinalize(services.Manager);
+        typeof(GraphicsDeviceManager).GetField("device", BindingFlags.NonPublic | BindingFlags.Instance)
+            .SetValue(services.Manager, device);
+        return services;
+    }
+
+    static Effect NewEffect(Type type, GraphicsDevice device, object source)
+    {
+        return (Effect)Activator.CreateInstance(type, BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance, null, new object[] { device, source }, null);
+    }
+
+    static void Camera(Effect dummy, Effect a, Effect b, int step)
+    {
+        foreach (string name in new[] { "View", "Projection", "ViewProjection" })
+        {
+            Matrix m = Matrix.CreateTranslation(step, name.Length, step * 3);
+            dummy.GetType().GetProperty(name).SetValue(dummy, m, null);
+            Check(a.Parameters[name].GetValueMatrix() == m && b.Parameters[name].GetValueMatrix() == m,
+                "Lost shared " + name);
+        }
+    }
+
+    static Effect ShaderCopies(GraphicsDevice device, string root, string expected)
+    {
+        var game = Assembly.LoadFrom(Path.GetFullPath("Magicka.exe"));
+        var render = Assembly.LoadFrom(Path.GetFullPath("PolygonHead.dll"));
+        var animation = Assembly.LoadFrom(Path.GetFullPath("XNAnimation.dll"));
+        var dummy = render.GetType("PolygonHead.Effects.DummyEffect", true);
+        var reset = render.GetType("PolygonHead.RenderManager", true).GetMethod("MagickaFixLocalDummy", Hidden);
+        var invisibility = game.GetType("Magicka.Graphics.Effects.InvisibilityEffect", true);
+        var gui = game.GetType("Magicka.Graphics.Effects.GUIHardwareInstancingEffect", true);
+        var skinned = animation.GetType("XNAnimation.Effects.SkinnedModelBasicEffect", true);
+        var services = ShaderServices(device);
+        using (var content = new ContentManager(services, Path.Combine(root, "Content")))
+        {
+            var source = Runtime.LoadShader(content, "Shaders/DummyEffect");
+            var pool = source.EffectPool;
+            Check(pool != null && Provider(source) == expected, "Missing camera pool");
+            using (var camera = NewEffect(dummy, device, source))
+            using (var a = NewEffect(invisibility, device, content))
+            using (var b = NewEffect(invisibility, device, content))
+            using (var bars = NewEffect(gui, device, content))
+            using (var skin = NewEffect(skinned, device, pool))
+            {
+                foreach (var e in new[] { camera, a, b, bars, skin })
+                    Check(e.EffectPool == pool && Provider(e) == expected, "Different pool for " + e.GetType());
+                Check(bars.Techniques["Healthbars"] != null && bars.Parameters["WorldPositions"] != null,
+                    "Missing health bar parameters");
+                Camera(camera, a, b, 1);
+                a.Parameters["Bloat"].SetValue(0.25f);
+                b.Parameters["Bloat"].SetValue(0.75f);
+                Check(a.Parameters["Bloat"].GetValueSingle() == 0.25f, "Shared local effect parameter");
+                device.Reset();
+                using (var replacement = (Effect)reset.Invoke(null, new object[] { device, pool }))
+                {
+                    Check(Provider(replacement) == expected, "Reset changed the camera provider");
+                    Camera(replacement, a, b, 2);
+                    if (expected != "d3dx9_31.dll")
+                    {
+                        content.Unload();
+                        Check(!source.IsDisposed, "Content unload disposed an active camera");
+                        Camera(replacement, a, b, 3);
+                    }
+                }
+                Console.WriteLine("Camera, NPCs, health bars, skinned characters and reset OK on " + expected);
+            }
+            return source;
+        }
+    }
+
+    static void CheckFallback(GraphicsDevice device, string root)
+    {
+        // Force an incomplete catalog on a fresh device. A failed preflight
+        // must leave the requested asset and later calls on the original pool.
+        string folder = Path.GetFullPath("Incomplete");
+        Directory.CreateDirectory(Path.Combine(folder, "Shaders"));
+        File.Copy(Path.Combine(root, @"Content\Shaders\DummyEffect.xnb"),
+                  Path.Combine(folder, @"Shaders\DummyEffect.xnb"), true);
+        var services = ShaderServices(device);
+        using (var partial = new ContentManager(services, folder))
+        using (var content = new ContentManager(services, Path.Combine(root, "Content")))
+        {
+            var dummy = Runtime.LoadShader(partial, "Shaders/DummyEffect");
+            var later = Runtime.LoadShader(content, "Shaders/InvisibilityEffect");
+            Check(Provider(dummy) == "d3dx9_31.dll" && Provider(later) == "d3dx9_31.dll" &&
+                  dummy.EffectPool == later.EffectPool && Runtime.LocalDummy(device, dummy.EffectPool) == null,
+                  "Failed preflight split the camera pool");
+        }
+        Console.WriteLine("All-or-nothing fallback OK");
+    }
+
+    static Effect Test(GraphicsDevice device, string game)
     {
         const string source = @"
 float4 Tint;
@@ -182,6 +280,7 @@ technique Main { pass P { VertexShader = compile vs_2_0 VS(); PixelShader = comp
             using (var fx = (Effect)create.Invoke(null, new object[] { device, code, CompilerOptions.None, null, native }))
                 Verify(device, fx, name);
         }
+        return ShaderCopies(device, game, expected);
     }
 
     [STAThread]
@@ -196,8 +295,12 @@ technique Main { pass P { VertexShader = compile vs_2_0 VS(); PixelShader = comp
                 pp.BackBufferWidth = pp.BackBufferHeight = 64;
                 pp.BackBufferFormat = SurfaceFormat.Color;
                 pp.IsFullScreen = false;
+                Effect camera;
                 using (var device = new GraphicsDevice(GraphicsAdapter.DefaultAdapter, DeviceType.Hardware, window.Handle, pp))
-                    Test(device, args[0]);
+                    camera = Test(device, args[0]);
+                Check(camera.IsDisposed, "Camera retained after device disposal");
+                using (var device = new GraphicsDevice(GraphicsAdapter.DefaultAdapter, DeviceType.Hardware, window.Handle, pp))
+                    CheckFallback(device, args[0]);
             }
             return 0;
         }

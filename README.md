@@ -1,12 +1,12 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.7 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.7/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.7) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.7/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.8 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.8/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.8) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.8/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**Did Steam restore your game files?** Open v1.0.7. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
+**Did Steam restore your game files?** Open v1.0.8. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
 
-**Already patched?** For v1.0.0 through v1.0.6, open v1.0.7 and choose **Update patch** for the [model effect fix](#equipment-and-model-effects-in-v107). Setup keeps your previous backup.
+**Already patched?** For v1.0.0 through v1.0.7, open v1.0.8 and choose **Update patch** for the [shared effect fix](#chapter-startup-and-shared-effects-in-v108). Setup keeps your previous backup.
 
 ## Install in three steps
 
@@ -49,11 +49,21 @@ After Steam verifies the game, open the latest installer. Setup recognizes the s
 
 If you see **File verification failed**, choose **Copy details** to identify the file. A new Steam build, an unrelated modification or a damaged backup still requires investigation. Keep your backup and avoid copying an older executable over a new build.
 
+## Chapter startup and shared effects in v1.0.8
+
+Two crashes occurred while loading characters and starting a cutscene. The first involved an NPC invisibility effect. The second occurred when the game prepared the health bars. This update covers the same loading paths across chapters.
+
+The patch prepares 25 content shaders together with the character model shader. They keep receiving shared camera updates after a graphics device reset. The first load may take slightly longer. Shader code, resolution and graphics quality stay unchanged.
+
+The patch automatically uses the Windows copy of `d3dx9_43.dll` or `d3dx9_42.dll`. If neither is available or the shader group fails validation, the whole group stays on the original XNA path. In that case, these crashes can still occur. Setup does not replace DirectX files.
+
+The [isolated tests](BUILDING.md#shared-shader-tests) reproduced both errors on v1.0.7. The packaged v1.0.8 completed the same workloads. Loading a real save and playing a co-op session still need verification.
+
 ## Equipment and model effects in v1.0.7
 
 This update targets a crash during the loading of a saved campaign at the start of Battlefield. The game failed while creating a graphics effect for a character's equipment. The change applies to the same model effect constructors across all levels.
 
-For model effects without a shared pool, the patch uses the system copy of `d3dx9_43.dll` or `d3dx9_42.dll` to create a template that can handle addresses above 2 GiB. The game still chooses the shader and each model has independent parameters. Pooled effects stay on the original XNA path. If neither library is available, XNA handles all effects as before. The installer leaves Windows DLLs alone.
+For model effects without a shared pool, the patch uses the system copy of `d3dx9_43.dll` or `d3dx9_42.dll` to create a template that can handle addresses above 2 GiB. The game still chooses the shader and each model has independent parameters. Version 1.0.7 kept all pooled effects on the original XNA path. If neither library is available, XNA handles all effects as before. The installer leaves Windows DLLs alone.
 
 The [equipment tests](BUILDING.md#equipment-and-rendering-tests) passed on the packaged update. A real save load and a co-op session are still needed to confirm the result in play.
 
@@ -79,7 +89,7 @@ Version 1.0.4 releases stale references to effects and buffers from unloaded mod
 
 In a separate XNA test, the Highlands ruins and village left 569 tracked objects after six cycles on v1.0.3 and zero on v1.0.4. The packaged update completed 40 load and unload cycles under address pressure. A separate test with all effects still in use could still reproduce the DirectX 9 crash. A long campaign needs [live testing](BUILDING.md#chapter-3-model-cleanup).
 
-## What v1.0.7 includes
+## What v1.0.8 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -88,6 +98,7 @@ In a separate XNA test, the Highlands ruins and village left 569 tracked objects
 - **Closes sockets after a failed stream setup.** If the peer disconnects during setup, GameSparks now releases that attempt's socket before notifying the error handler. The handler can open a replacement connection without the old cleanup closing it. The patch leaves established connections and certificate checks unchanged.
 - **Enables Large Address Aware (LAA)** in `Magicka.exe`. This lets the 32-bit game address up to 4 GiB of virtual memory on 64-bit Windows. Individual allocations can still fail.
 - **Loads robes on demand in single-player and co-op.** The default wizard loads first. The first request for another robe may cause a brief pause.
+- **Keeps content effects and character models in one address-aware pool** to preserve camera updates during chapter loads.
 - **Uses address-aware templates for unpooled model effects** when a compatible DirectX 9 library is available.
 - **Creates radial blur effects on demand** and releases idle chapter resources before the existing collection step.
 - **Reduces peak memory use during level loading** by releasing temporary static geometry effects once their materials are copied.
@@ -111,7 +122,7 @@ For a regular window at desktop resolution, add `-magicka-framed` to **Steam →
 
 The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.6 to v1.0.7. They verified the effect factory, chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
+The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.7 to v1.0.8. They verified the shared shaders, effect factory, chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 

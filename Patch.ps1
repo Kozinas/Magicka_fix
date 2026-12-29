@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $game = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $PSScriptRoot '.local\bin-v6'
+$bin = Join-Path $PSScriptRoot '.local\bin-v7'
 $installer = Join-Path $bin 'Installer.exe'
 $runtime = Join-Path $bin 'MagickaFix.dll'
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework\v3.5\csc.exe'
@@ -34,7 +34,7 @@ function Build-MagickaFix {
     if (-not $xna -or -not $xnaGame) { throw 'Install the XNA 3.1 runtime supplied with Magicka.' }
     [void][IO.Directory]::CreateDirectory($bin)
     Copy-Item -LiteralPath $CecilPath -Destination "$bin\Mono.Cecil.dll" -Force
-    & $compiler /nologo /warnaserror+ /platform:x86 /target:library /unsafe+ /optimize+ "/r:$xna" "/r:$xnaGame" "/out:$runtime" "$PSScriptRoot\src\Runtime.cs" "$PSScriptRoot\src\EffectFactory.cs" "$PSScriptRoot\src\Reconnect.cs" "$PSScriptRoot\src\Display.cs" "$PSScriptRoot\src\Taskbar.cs"
+    & $compiler /nologo /warnaserror+ /platform:x86 /target:library /unsafe+ /optimize+ "/r:$xna" "/r:$xnaGame" "/out:$runtime" "$PSScriptRoot\src\Runtime.cs" "$PSScriptRoot\src\EffectFactory.cs" "$PSScriptRoot\src\ContentEffects.cs" "$PSScriptRoot\src\Reconnect.cs" "$PSScriptRoot\src\Display.cs" "$PSScriptRoot\src\Taskbar.cs"
     if ($LASTEXITCODE) { throw 'Runtime compilation failed.' }
     & "$framework\csc.exe" /nologo /warnaserror+ /platform:x86 /optimize+ "/r:$framework\netstandard.dll" "/r:$bin\Mono.Cecil.dll" "/out:$installer" "$PSScriptRoot\src\Rewrite.cs" "$PSScriptRoot\src\Installer.cs"
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
