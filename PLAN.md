@@ -169,4 +169,6 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Verify the standalone installer, previous versions, recovery and exact rollback.
 - [x] Document the measured scope and remaining limitations in English.
 - [x] Verify the packaged runtime and the local installer checksum.
+- [x] Install v1.0.7 locally without launching Magicka. Verify the original backup, installed files, saves, settings and DirectX libraries.
+- [x] Publish [v1.0.7](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.7) and verify both public downloads. The installer matched the tested local EXE byte for byte and the SHA-256 file matched the release manifest.
 - [ ] Verify a live save load and campaign transitions.
