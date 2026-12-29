@@ -182,5 +182,5 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Test the packaged installer, previous versions, Steam recovery and exact rollback.
 - [x] Document results and limitations in English.
 - [x] Install v1.0.8 locally without starting Magicka. Verify the original backup, installed files, settings, saves and DirectX libraries.
-- [ ] Publish v1.0.8 and verify the installer and checksum downloads.
+- [x] Publish [v1.0.8](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.8) and verify both public downloads. The EXE matched the tested local installer byte for byte and the checksum matched the release manifest.
 - [ ] Verify chapter 7 startup, health bars, invisible characters and camera motion in a live game.
