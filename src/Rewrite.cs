@@ -395,6 +395,123 @@ namespace MagickaFix.Build
             il.Emit(OpCodes.Ret);
         }
 
+        // The game recreates these pools unconditionally in PlayState.Initialize.
+        // Only the idle lists are eligible. Leave active rails, shared meshes, live
+        // entities and the size / order of gameplay preloads alone.
+        private static readonly string[] ChapterPools = {
+            "Spells.LightningBolt", "Spells.Railgun", "Spells.ArcaneBlast",
+            "Spells.ArcaneBlade", "Spells.IceBlade", "Spells.UnderGroundAttack",
+            "Entities.SpellMine", "Spells.IceSpikes", "Entities.TeslaField",
+            "Entities.Shield", "Entities.Barrier", "Entities.Abilities.SpecialAbilities.WaveEntity",
+            "Entities.SprayEntity", "Entities.Dispenser", "Entities.Gib"
+        };
+
+        private static MethodDefinition AddPoolClear(ModuleDefinition mod, TypeDefinition owner)
+        {
+            var init = Method(owner, "InitializeCache");
+            var store = init.Body.Instructions.Single(i => i.OpCode == OpCodes.Stsfld &&
+                ((FieldReference)i.Operand).FieldType is GenericInstanceType &&
+                ((GenericInstanceType)((FieldReference)i.Operand).FieldType).GenericArguments.First() == owner &&
+                ((FieldReference)i.Operand).Name.EndsWith("Cache", StringComparison.Ordinal));
+            var pool = (FieldReference)store.Operand;
+            var container = ((GenericInstanceType)pool.FieldType).ElementType.FullName;
+            Require((container == "System.Collections.Generic.List`1" ||
+                    container == "System.Collections.Generic.Queue`1") &&
+                    store.Previous.OpCode == OpCodes.Newobj, "Unexpected pool in " + owner.FullName);
+
+            // Keep access to each private field inside its declaring class.
+            var clear = new MethodDefinition("MagickaFixClearIdle", MethodAttributes.Assembly |
+                MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Void);
+            owner.Methods.Add(clear);
+            var il = clear.Body.GetILProcessor();
+            var ret = il.Create(OpCodes.Ret);
+            il.Emit(OpCodes.Ldsfld, pool);
+            il.Emit(OpCodes.Brfalse, ret);
+            il.Emit(OpCodes.Ldsfld, pool);
+            il.Emit(OpCodes.Callvirt, new MethodReference("Clear", mod.TypeSystem.Void, pool.FieldType)
+                { HasThis = true });
+            il.Append(ret);
+            return clear;
+        }
+
+        private static void ChapterCleanup(ModuleDefinition mod, TypeDefinition runtime)
+        {
+            var play = mod.GetType("Magicka.GameLogic.GameStates.PlayState");
+            var blur = mod.GetType("Magicka.Graphics.Effects.RadialBlur");
+            var start = Method(play, "Initialize").Body.Instructions;
+            var count = start.Single(i => Calls(i, blur.FullName, "InitializeCache")).Previous;
+            var get = Method(blur, "GetRadialBlur").Body.Instructions;
+            Require(count.OpCode == OpCodes.Ldc_I4_S && (sbyte)count.Operand == 16 &&
+                get.Any(i => Calls(i, blur.FullName, ".ctor")) &&
+                get.Any(i => i.OpCode == OpCodes.Ldsfld && ((FieldReference)i.Operand).Name == "mCache"),
+                "Unexpected radial blur pool.");
+            // Keep the original empty-pool constructor and OnRemove reuse path.
+            count.OpCode = OpCodes.Ldc_I4_0;
+            count.Operand = null;
+
+            var dispose = Method(blur, "DisposeCache").Body;
+            var release = dispose.Instructions.Single(i =>
+                Calls(i, "Microsoft.Xna.Framework.Graphics.Effect", "Dispose"));
+            Require(release.OpCode == OpCodes.Callvirt &&
+                ((MethodReference)release.Previous.Operand).Name == "get_Item",
+                "Unexpected radial blur disposal.");
+            var il = dispose.GetILProcessor();
+            var item = new VariableDefinition(blur);
+            dispose.Variables.Add(item);
+            il.InsertBefore(release, il.Create(OpCodes.Dup));
+            il.InsertBefore(release, il.Create(OpCodes.Stloc, item));
+            foreach (string name in new[] { "mVertices", "mIndices", "mDeclaration" })
+            {
+                il.InsertBefore(release, il.Create(OpCodes.Ldloc, item));
+                il.InsertBefore(release, il.Create(OpCodes.Ldfld, blur.Fields.Single(f => f.Name == name)));
+            }
+            release.OpCode = OpCodes.Call;
+            release.Operand = mod.ImportReference(Method(runtime, "DisposeRadialBlur"));
+            il.InsertBefore(dispose.Instructions.Last(), il.Create(OpCodes.Call, AddPoolClear(mod, blur)));
+
+            var retire = new MethodDefinition("MagickaFixReleaseIdlePools", MethodAttributes.Private |
+                MethodAttributes.HideBySig, mod.TypeSystem.Void);
+            play.Methods.Add(retire);
+            var body = retire.Body.GetILProcessor();
+            var end = body.Create(OpCodes.Ret);
+            body.Emit(OpCodes.Ldarg_0);
+            body.Emit(OpCodes.Ldsfld, play.Fields.Single(f => f.Name == "sRecentPlayState"));
+            body.Emit(OpCodes.Bne_Un, end);
+            foreach (string name in ChapterPools)
+            {
+                var type = mod.GetType("Magicka.GameLogic." + name);
+                Require(type != null && start.Count(i => Calls(i, type.FullName, "InitializeCache")) == 1,
+                    "Unexpected chapter cache " + name);
+                body.Emit(OpCodes.Call, AddPoolClear(mod, type));
+            }
+            body.Append(end);
+            var shutdown = Method(play, "Dispose").Body;
+            var gc = shutdown.Instructions.Single(i => Calls(i, "System.GC", "Collect"));
+            Require(shutdown.Instructions.Single(i => Calls(i, "Magicka.GameLogic.Entities.EntityManager",
+                "Clear")).Offset < gc.Offset, "Unexpected entity cleanup order.");
+            il = shutdown.GetILProcessor();
+            il.InsertBefore(gc, il.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(gc, il.Create(OpCodes.Call, retire));
+        }
+
+        internal static bool HasChapterCleanup(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+            {
+                var play = mod.GetType("Magicka.GameLogic.GameStates.PlayState");
+                var blur = mod.GetType("Magicka.Graphics.Effects.RadialBlur");
+                var retire = play.Methods.SingleOrDefault(m => m.Name == "MagickaFixReleaseIdlePools");
+                return retire != null && retire.Body.Instructions.Count(i => i.OpCode == OpCodes.Call &&
+                    ((MethodReference)i.Operand).Name == "MagickaFixClearIdle") == ChapterPools.Length &&
+                    Method(play, "Dispose").Body.Instructions.Any(i =>
+                        Calls(i, play.FullName, retire.Name) && Calls(i.Next, "System.GC", "Collect")) &&
+                    Method(play, "Initialize").Body.Instructions.Any(i =>
+                        Calls(i, blur.FullName, "InitializeCache") && i.Previous.OpCode == OpCodes.Ldc_I4_0) &&
+                    Method(blur, "DisposeCache").Body.Instructions.Any(i =>
+                        Calls(i, "MagickaFix.Runtime", "DisposeRadialBlur"));
+            }
+        }
+
         internal static bool HasModelCleanup(string file)
         {
             using (var mod = ModuleDefinition.ReadModule(file))
@@ -638,6 +755,7 @@ namespace MagickaFix.Build
                         {
                             DeferAvatars(mod, runtime);
                             AttachLevelCleanup(mod, runtime);
+                            ChapterCleanup(mod, runtime);
                             CancelAbandonedSync(mod);
                             AttachDisplay(mod, library.MainModule.GetType("MagickaFix.Display"));
                         }
@@ -669,6 +787,7 @@ namespace MagickaFix.Build
                         Require(CheckLaa(path, false), "LAA verification failed.");
                         Require(HasDisplay(path), "Display hook verification failed.");
                         Require(HasCoopFixes(path), "Co-op hook verification failed.");
+                        Require(HasChapterCleanup(path), "Chapter cleanup verification failed.");
                         Require(HasModelCleanup(path), "Model cleanup verification failed.");
                     }
                     if (name == Render)

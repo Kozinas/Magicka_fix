@@ -1,13 +1,13 @@
 {
-  "tag": "v1.0.5",
-  "sha256": "092e74cbb98ce6cd2a679560f36ea4d7c3a3996cfb7d0b27bea5edcd5ec8113c",
+  "tag": "v1.0.6",
+  "sha256": "6966116bd2bee0cd2a3ddc8820dc4638990520d11726effc7c8cef32df14a867",
   "notes": [
-    "### Level geometry loading in v1.0.5",
+    "### Chapter loading and spell effects in v1.0.6",
     "",
-    "- Open v1.0.5 and select **Update patch** if you have v1.0.0 through v1.0.4. Setup keeps your previous backup.",
-    "- Lowers peak memory demand when loading static level geometry. The loader copies the material into all three render channels and releases the temporary deferred effect before reading the next tree.",
-    "- Applies to all levels using this reader in single-player and co-op. It keeps textures, shader selection, graphics settings and the 4 GB flag unchanged.",
+    "- Open v1.0.6 and choose **Update patch** for any previous version from v1.0.0 through v1.0.5. Setup preserves your previous backup.",
+    "- Creates radial blur effects through the game's existing on-demand path instead of preparing 16 copies at every chapter start. The first use may take a little longer.",
+    "- Frees idle radial blur buffers and clears 15 old spell and entity pools before the game's existing collection step. Graphics settings, effect quality and the 4 GB flag stay unchanged.",
     "",
-    "The packaged build loaded the Havindr boss arena under address pressure in an isolated XNA test. Material values, texture references and technique selections matched v1.0.4 across 3,115 trees in 59 campaign models. Live rendering and long campaign sessions still need testing. Other allocation failures and DirectX 9 crashes remain possible."
+    "Tests on copies covered first use, reuse, simultaneous effects, buffer disposal and release of idle pools. A separate XNA run exercised 40 cycles with 32 simultaneous effects each. Live campaign and co-op transitions still need verification. Other DirectX and allocation failures remain possible."
   ]
 }

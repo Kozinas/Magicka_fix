@@ -56,6 +56,17 @@ namespace MagickaFix
             }
         }
 
+        // DisposeCache owns only idle instances. These buffers are allocated by
+        // each RadialBlur constructor and are not owned by the XNA base effect.
+        public static void DisposeRadialBlur(Effect effect, VertexBuffer vertices,
+                                             IndexBuffer indices, VertexDeclaration declaration)
+        {
+            effect.Dispose();
+            if (vertices != null && !vertices.IsDisposed) vertices.Dispose();
+            if (indices != null && !indices.IsDisposed) indices.Dispose();
+            if (declaration != null && !declaration.IsDisposed) declaration.Dispose();
+        }
+
         // XNA's default ReadAsset callback appends to one list for the entire
         // content manager. Keep that behavior, including for failed loads.
         // Each nested external asset gets its own callback and reference count.

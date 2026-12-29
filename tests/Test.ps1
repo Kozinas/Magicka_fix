@@ -55,7 +55,7 @@ foreach ($name in 'SteamWrapper.dll','steam_api.dll','JigLibX.dll','BouncyCastle
         'XInputHelper.dll','PopsApiWrapper.dll','pops_api.dll') {
     Copy-Item -LiteralPath "$Game\$name" -Destination $work
 }
-Copy-Item -LiteralPath "$Bin\Effects.exe","$Bin\Avatars.exe","$Bin\Network.exe","$Bin\SocketLifetime.exe","$Bin\Window.exe","$Bin\ClientSync.exe","$Bin\Scenes.exe" -Destination $work
+Copy-Item -LiteralPath "$Bin\Effects.exe","$Bin\Avatars.exe","$Bin\Network.exe","$Bin\SocketLifetime.exe","$Bin\Window.exe","$Bin\ClientSync.exe","$Bin\Scenes.exe","$Bin\ChapterCaches.exe" -Destination $work
 Push-Location -LiteralPath $work
 try {
     Invoke-MagickaTest Status
@@ -103,6 +103,8 @@ try {
         Assert-MagickaTest ($LASTEXITCODE -eq 0) 'Client sync regression'
         & .\Scenes.exe $Game
         Assert-MagickaTest ($LASTEXITCODE -eq 0) 'Shared content regression'
+        & .\ChapterCaches.exe $Game
+        Assert-MagickaTest ($LASTEXITCODE -eq 0) 'Chapter cache regression'
         & .\Network.exe
         Assert-MagickaTest ($LASTEXITCODE -eq 0) 'Network regression'
         & .\SocketLifetime.exe

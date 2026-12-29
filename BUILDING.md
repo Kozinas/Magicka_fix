@@ -31,7 +31,17 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 
 The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
 
-The suite accepts the published installers from v1.0.0 through v1.0.4 for [upgrade tests](#automated-co-op-checks).
+The suite accepts the published installers from v1.0.0 through v1.0.5 for [upgrade tests](#automated-co-op-checks).
+
+### Chapter cache tests
+
+The chapter loader used to preload 16 RadialBlur instances. In a v1.0.5 fixture the pool still held 16 entries after shutdown. The sampled effect had been disposed, but its vertex buffer, index buffer and vertex declaration remained live. The v1.0.6 patch removes this startup allocation, retains the original empty-pool creation path and disposes the buffers of returned effects during shutdown. The game still initializes its gameplay pools at the original sizes.
+
+[ChapterCaches.cs](tests/ChapterCaches.cs) inspects the installed call site and uses the original shader on an XNA 3.1 device. It checks eight cycles of first use, independent parameters, reuse, an outstanding effect, late return and repeated cleanup. It invokes the idle-pool cleanup on 15 real static collection fields populated with test entries. It checks that an older state cannot clear the newer state's pools and that the active rail list is untouched.
+
+A separate run with the packaged files created 32 simultaneous blur effects in each of 40 cycles. All instances preserved independent parameters, and all sampled graphics resources were disposed after return and shutdown. The test does not simulate a complete campaign, a real multiplayer session or a Steam launch.
+
+For live verification, complete the Havindr boss battle and enter the next chapter without restarting. Cast a push spell several times and check the first use and subsequent blur effects. Repeat with a second player if available and report any pause, missing effect or crash.
 
 ### Static level geometry
 
@@ -65,9 +75,9 @@ The runtime suite runs the following tests on patched copies without joining a S
 | [Scenes.cs](tests/Scenes.cs) | Checks all three geometry channels, deferred effect disposal, shared buffers and textures, skinned and plain model lifetimes, and unknown resource handling. | Five Havindr loads including the boss arena and four Highlands transitions. Larger comparisons used separate test processes. |
 | [ClientSync.cs](tests/ClientSync.cs) | The real empty-queue wait stays active until client replacement, disposal or shutdown is signalled. The x86 runtime compiles the modified menu and exit methods. | Simulates session changes and flags. It does not run the full Steam disconnect or menu flow. |
 
-Use a copy of a [published installer](https://github.com/Kozinas/Magicka_fix/releases) to test an upgrade. The test checks its SHA-256, installs it on a disposable copy, clicks **Update patch** in the new version, and checks the model cleanup and co-op hooks, previous backup and restoration hashes. It also checks a repeated installation of the current build and a clean installation.
+Use a copy of a [published installer](https://github.com/Kozinas/Magicka_fix/releases) to test an upgrade. The test checks its SHA-256, installs it on a disposable copy, clicks **Update patch** in the new version, and checks the chapter, geometry, model cleanup and co-op hooks, previous backup and restoration hashes. It also checks a repeated installation of the current build and a clean installation.
 
-The GUI suite injects a substitute for the Windows shell call. It checks the exact Steam URI, automatic window closure, and retry after a failed request. It does not start Magicka or Steam.
+The GUI suite injects a substitute for the Windows shell call. It checks the exact Steam URI, automatic window closure, and retry after a failed request. It does not start Magicka or Steam. During v1.0.6 testing, one simulated launch after a clean install failed the automatic close check. The full repeat run passed for all six previous versions. The cause of the intermittent failure is unknown.
 
 ```powershell
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.0\MagickaFix-Setup.exe
@@ -75,6 +85,7 @@ The GUI suite injects a substitute for the Windows shell call. It checks the exa
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.2\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.3\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.4\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.5\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

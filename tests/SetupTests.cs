@@ -85,7 +85,8 @@ internal static class SetupTests
                 install.PerformClick();
                 Application.DoEvents();
             }
-            Assert(closed && form.IsDisposed && requests == (retry ? 2 : 1), "Installer did not close after Steam handoff");
+            Assert(closed && form.IsDisposed && requests == (retry ? 2 : 1), "Installer did not close after Steam handoff for " + action +
+                " (closed=" + closed + ", disposed=" + form.IsDisposed + ", requests=" + requests + ")");
             Console.WriteLine("PASS: simulated Steam handoff and automatic close after " + action +
                 (retry ? " including a failed request and retry" : ""));
         }
@@ -183,14 +184,15 @@ internal static class SetupTests
         InstallFromWindow(game, "Update patch");
         Assert(tool.Inspect() == InstallState.Current && tool.Execute("status").Contains("Co-op hooks verified") &&
             Rewrite.HasModelCleanup(Path.Combine(game, Rewrite.Exe)) &&
-            Rewrite.HasGeometryCleanup(Path.Combine(game, Rewrite.Render)),
-            "Upgraded installation lacks co-op, model or geometry cleanup hooks");
+            Rewrite.HasGeometryCleanup(Path.Combine(game, Rewrite.Render)) &&
+            Rewrite.HasChapterCleanup(Path.Combine(game, Rewrite.Exe)),
+            "Upgraded installation lacks a runtime fix");
         Assert(File.ReadAllText(marker) != previous &&
             Directory.Exists(Path.Combine(local, "backups", previous, "original")), "Previous backup lost");
         tool.Execute("restore");
         Assert(Hashes(source).SequenceEqual(Hashes(game)) && !File.Exists(Path.Combine(game, Rewrite.Runtime)),
             "Upgrade restoration mismatch");
-        Console.WriteLine("PASS: GUI upgrade, model cleanup and co-op checks, previous backup and exact restoration");
+        Console.WriteLine("PASS: GUI upgrade, chapter cleanup, model cleanup and co-op checks, previous backup and exact restoration");
     }
 
     [STAThread]

@@ -1,12 +1,12 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.5 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.5/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.5) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.5/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.6 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.6/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.6) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.6/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**Did Steam restore your game files?** Open v1.0.5. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
+**Did Steam restore your game files?** Open v1.0.6. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
 
-**Already patched?** For v1.0.0 through v1.0.4, open v1.0.5 and choose **Update patch** for the [level loading fix](#level-loading-in-v105). Setup keeps your previous backup.
+**Already patched?** For v1.0.0 through v1.0.5, open v1.0.6 and choose **Update patch** for the [chapter loading fix](#chapter-loading-in-v106). Setup keeps your previous backup.
 
 ## Install in three steps
 
@@ -49,6 +49,14 @@ After Steam verifies the game, open the latest installer. Setup recognizes the s
 
 If you see **File verification failed**, choose **Copy details** to identify the file. A new Steam build, an unrelated modification or a damaged backup still requires investigation. Keep your backup and avoid copying an older executable over a new build.
 
+## Chapter loading in v1.0.6
+
+Magicka used to create 16 radial blur effects at the start of a chapter. A crash dump showed that Magicka ran out of memory while creating one of these effects. The patch uses the game's existing on-demand constructor and reuses returned effects. A spell that needs blur may take slightly longer on first use.
+
+On chapter shutdown the patch releases the buffers and vertex declarations of idle blur effects. It also clears 15 spell and entity pools before the game collects unused objects. Shared meshes, active rails, graphics settings and shader selection stay unchanged.
+
+The change applies to chapter initialization across the game. The [isolated tests](BUILDING.md#chapter-cache-tests) cannot establish whether a long campaign will complete without a crash. Live single-player and co-op checks are still open.
+
 ## Level loading in v1.0.5
 
 The loader used to keep a temporary effect for every section of static level geometry until the level was unloaded. It now copies each section's material into the three render channels and releases that temporary effect before loading the next section.
@@ -63,7 +71,7 @@ Version 1.0.4 releases stale references to effects and buffers from unloaded mod
 
 In a separate XNA test, the Highlands ruins and village left 569 tracked objects after six cycles on v1.0.3 and zero on v1.0.4. The packaged update completed 40 load and unload cycles under address pressure. A separate test with all effects still in use could still reproduce the DirectX 9 crash. A long campaign needs [live testing](BUILDING.md#chapter-3-model-cleanup).
 
-## What v1.0.5 includes
+## What v1.0.6 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -72,6 +80,7 @@ In a separate XNA test, the Highlands ruins and village left 569 tracked objects
 - **Closes sockets after a failed stream setup.** If the peer disconnects during setup, GameSparks now releases that attempt's socket before notifying the error handler. The handler can open a replacement connection without the old cleanup closing it. The patch leaves established connections and certificate checks unchanged.
 - **Enables Large Address Aware (LAA)** in `Magicka.exe`. This lets the 32-bit game address up to 4 GiB of virtual memory on 64-bit Windows. Individual allocations can still fail.
 - **Loads robes on demand in single-player and co-op.** The default wizard loads first. The first request for another robe may cause a brief pause.
+- **Creates radial blur effects on demand** and releases idle chapter resources before the existing collection step.
 - **Reduces peak memory use during level loading** by releasing temporary static geometry effects once their materials are copied.
 - **Releases stale XNA references** to levels, character models, effects and mesh buffers after the last owner unloads them.
 - **Stops waiting for a disconnected session** when the client is disposed or replaced, or when Magicka exits. The patch also stops menu navigation from looping at the last page.
@@ -93,7 +102,7 @@ For a regular window at desktop resolution, add `-magicka-framed` to **Steam →
 
 The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.4 to v1.0.5. They verified the geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
+The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.5 to v1.0.6. They verified the chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 

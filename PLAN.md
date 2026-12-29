@@ -147,3 +147,15 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Install v1.0.5 locally without launching the game. Verify the runtime and graphics library against the tested package, and verify the original files, settings and saves.
 - [x] Publish [v1.0.5](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.5) and verify both public downloads. The EXE matched the tested package byte for byte and the checksum matched the manifest.
 - [ ] Verify the boss transition, lighting, shadows and textures in a live campaign.
+
+## Chapter transitions and effect caches in v1.0.6
+
+- [x] Locate the allocation failure in RadialBlur.InitializeCache during PlayState initialization.
+- [x] Measure old cache lifetimes and the number of effects built before first use in an isolated XNA process.
+- [x] Retire inactive chapter caches before the existing collection and create radial blur effects on demand.
+- [x] Check first use, simultaneous effects, reuse, repeated transitions, graphics ownership and disposal.
+- [x] Verify the packaged update on game copies, including upgrade from v1.0.5, Steam recovery and exact rollback.
+- [x] Document the scope and test limits in English.
+- [x] Install v1.0.6 locally without launching Magicka. Verify the backup, installed files, saves and settings.
+- [ ] Publish v1.0.6 and verify both downloads.
+- [ ] Verify a live chapter transition and the affected spell effects in a campaign.
