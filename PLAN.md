@@ -157,5 +157,5 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Verify the packaged update on game copies, including upgrade from v1.0.5, Steam recovery and exact rollback.
 - [x] Document the scope and test limits in English.
 - [x] Install v1.0.6 locally without launching Magicka. Verify the backup, installed files, saves and settings.
-- [ ] Publish v1.0.6 and verify both downloads.
+- [x] Publish [v1.0.6](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.6) and verify both public downloads. The installer matched the tested local EXE byte for byte and its checksum matched the manifest.
 - [ ] Verify a live chapter transition and the affected spell effects in a campaign.
