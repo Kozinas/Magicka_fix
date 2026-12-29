@@ -494,6 +494,18 @@ namespace MagickaFix.Build
             il.InsertBefore(gc, il.Create(OpCodes.Call, retire));
         }
 
+        internal static bool HasEffectFactory(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+            {
+                var factory = mod.GetType("MagickaFix.EffectFactory");
+                return factory != null && Method(mod.GetType("MagickaFix.Runtime"), "GetTemplate")
+                    .Body.Instructions.Any(i => Calls(i, factory.FullName, "Create")) &&
+                    Method(factory, "CreateWith").Body.Instructions.Any(i =>
+                        Calls(i, factory.FullName, "TryCreate"));
+            }
+        }
+
         internal static bool HasChapterCleanup(string file)
         {
             using (var mod = ModuleDefinition.ReadModule(file))
@@ -733,6 +745,7 @@ namespace MagickaFix.Build
                     using (var output = File.Open(helper, FileMode.CreateNew, FileAccess.Write))
                         payload.CopyTo(output);
             }
+            Require(HasEffectFactory(helper), "Effect factory verification failed.");
             using (var library = AssemblyDefinition.ReadAssembly(helper))
             using (var resolver = new DefaultAssemblyResolver())
             {

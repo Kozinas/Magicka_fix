@@ -48,7 +48,7 @@ namespace MagickaFix
                 item.Code = code;
                 item.Options = options;
                 item.Pool = pool;
-                item.Source = new Effect(device, code, options & ~CompilerOptions.NotCloneable, pool);
+                item.Source = EffectFactory.Create(device, code, options & ~CompilerOptions.NotCloneable, pool);
                 device.Disposing += item.Release;
                 if (pool != null) pool.Disposing += item.Release;
                 templates.Add(item);

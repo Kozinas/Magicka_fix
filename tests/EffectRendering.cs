@@ -1,0 +1,206 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Content;
+using MagickaFix;
+
+class EffectRendering
+{
+    const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Static;
+    static readonly Type Factory = typeof(Runtime).Assembly.GetType("MagickaFix.EffectFactory", true);
+
+    sealed class Copy : Effect
+    {
+        internal Copy(GraphicsDevice device, Effect source) : base(device, source) { }
+    }
+
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+
+    static unsafe string Provider(Effect effect)
+    {
+        object value = typeof(Effect).GetField("pComPtr", BindingFlags.NonPublic | BindingFlags.Instance)
+            .GetValue(effect);
+        IntPtr table = Marshal.ReadIntPtr((IntPtr)Pointer.Unbox(value));
+        uint address = unchecked((uint)table.ToInt32());
+        using (var process = Process.GetCurrentProcess())
+        foreach (ProcessModule module in process.Modules)
+        {
+            uint offset = unchecked(address - (uint)module.BaseAddress.ToInt32());
+            if (offset < module.ModuleMemorySize) return module.ModuleName.ToLowerInvariant();
+        }
+        throw new Exception("Effect provider unknown");
+    }
+
+    static Color Draw(GraphicsDevice device, Effect effect)
+    {
+        var vertices = new VertexPositionColor[] {
+            new VertexPositionColor(new Vector3(-1, -1, 0), Color.White),
+            new VertexPositionColor(new Vector3(-1,  1, 0), Color.White),
+            new VertexPositionColor(new Vector3( 1, -1, 0), Color.White),
+            new VertexPositionColor(new Vector3( 1,  1, 0), Color.White)
+        };
+        using (var target = new RenderTarget2D(device, 16, 16, 1, SurfaceFormat.Color))
+        using (var decl = new VertexDeclaration(device, VertexPositionColor.VertexElements))
+        {
+            device.SetRenderTarget(0, target);
+            device.Clear(Color.Black);
+            device.VertexDeclaration = decl;
+            device.RenderState.CullMode = CullMode.None;
+            effect.CurrentTechnique = effect.Techniques["Main"];
+            effect.Begin();
+            EffectPass pass = effect.CurrentTechnique.Passes[0];
+            pass.Begin();
+            device.DrawUserPrimitives<VertexPositionColor>(PrimitiveType.TriangleStrip, vertices, 0, 2);
+            pass.End();
+            effect.End();
+            device.SetRenderTarget(0, (RenderTarget2D)null);
+            var pixels = new Color[16 * 16];
+            target.GetTexture().GetData<Color>(pixels);
+            return pixels[8 * 16 + 8];
+        }
+    }
+
+    static void Verify(GraphicsDevice device, Effect template, string provider)
+    {
+        Check(Provider(template) == provider, "Template provider mismatch " + Provider(template));
+        using (var a = new Copy(device, template))
+        using (var b = new Copy(device, template))
+        {
+            Check(Provider(a) == provider && a.EffectPool == null, "Unexpected clone provider or pool");
+            a.Parameters["Tint"].SetValue(new Vector4(1, 0, 0, 1));
+            b.Parameters["Tint"].SetValue(new Vector4(0, 1, 0, 1));
+            Check(Draw(device, a).R == 255 && Draw(device, b).R == 0, "Wrong colors");
+            device.Reset();
+            Check(Draw(device, b).G == 255 && Draw(device, a).G == 0, "Wrong colors after reset");
+            a.Dispose();
+            Check(Draw(device, b).G == 255, "Disposal changed the other effect");
+        }
+        Console.WriteLine("Draw, clone independence and reset OK on " + provider);
+    }
+
+
+    // The first Battlefield scene references these through character attachments.
+    // Independent content managers keep all 136 copies alive for this check.
+    sealed class Services : IServiceProvider
+    {
+        public GraphicsDeviceManager Manager;
+        public object GetService(Type type) { return type.IsInstanceOfType(Manager) ? Manager : null; }
+    }
+
+    static void Equipment(GraphicsDevice device, string game, string provider)
+    {
+        string[] models = {
+            "soldier_sword_0", "soldier_shield_0", "soldier_axe_0", "scholar_flute_0",
+            "soldier_spear_0", "orc_bigsword_0", "orc_sword_1", "goblin_combatknife_0",
+            "goblin_arrow_0", "goblin_bow_0", "troll_shell_0", "troll_mortar_0",
+            "warlock_staff_0", "orc_shield_0", "orc_sidearm_0", "khan_blade_0", "orc_poison_globe_0"
+        };
+        var services = new Services();
+        services.Manager = (GraphicsDeviceManager)System.Runtime.Serialization.FormatterServices
+            .GetUninitializedObject(typeof(GraphicsDeviceManager));
+        GC.SuppressFinalize(services.Manager);
+        const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
+        typeof(GraphicsDeviceManager).GetField("device", fields).SetValue(services.Manager, device);
+        Type render = Assembly.LoadFrom(Path.GetFullPath("PolygonHead.dll")).GetType("PolygonHead.RenderManager", true);
+        object singleton = render.GetProperty("Instance").GetValue(null, null);
+        render.GetField("mDevice", fields).SetValue(singleton, device);
+
+        var owners = new ContentManager[8];
+        var effects = new System.Collections.Generic.List<Effect>();
+        try
+        {
+            for (int i = 0; i < owners.Length; i++)
+            {
+                var content = owners[i] = new ContentManager(services, Path.Combine(game, "Content"));
+                foreach (string name in models)
+                {
+                    Model model = content.Load<Model>(@"models\items_npc\" + name);
+                    Effect effect = model.Meshes[0].Effects[0];
+                    Check(effect.GetType().Name == "RenderDeferredEffect" && !effect.IsDisposed &&
+                          !effects.Contains(effect) && effect.Techniques.Count > 0, "Invalid effect on " + name);
+                    if (i == 0) Check(Provider(effect) == provider, "Wrong equipment provider for " + name);
+                    effects.Add(effect);
+                }
+            }
+            device.Reset();
+            owners[0].Unload();
+            for (int i = 0; i < effects.Count; i++)
+            {
+                var effect = effects[i];
+                Check(effect.IsDisposed == (i < models.Length), "Equipment disposal mismatch");
+                if (!effect.IsDisposed)
+                    Check(effect.Parameters["World"] != null && effect.Techniques.Count > 0,
+                          "Equipment lost its parameters after reset");
+            }
+        }
+        finally
+        {
+            foreach (var owner in owners) if (owner != null) owner.Dispose();
+        }
+        foreach (Effect effect in effects) Check(effect.IsDisposed, "Retained equipment effect");
+        Console.WriteLine("Equipment OK, {0} simultaneous effects and separate unloads", effects.Count);
+    }
+
+    static void Test(GraphicsDevice device, string game)
+    {
+        const string source = @"
+float4 Tint;
+float4 VS(float4 p : POSITION) : POSITION { return p; }
+float4 PS() : COLOR0 { return Tint; }
+technique Main { pass P { VertexShader = compile vs_2_0 VS(); PixelShader = compile ps_2_0 PS(); } }";
+        var compiled = Effect.CompileEffectFromSource(source, null, null, CompilerOptions.None, TargetPlatform.Windows);
+        Check(compiled.Success, "Test shader compilation failed");
+        byte[] code = compiled.GetEffectCode();
+        string expected = "d3dx9_31.dll";
+        foreach (string name in new[] { "d3dx9_42.dll", "d3dx9_43.dll" })
+        {
+            if (!File.Exists(Path.Combine(Environment.SystemDirectory, name))) continue;
+            expected = name;
+        }
+        Equipment(device, game, expected);
+        var template = Runtime.GetTemplate(device, code, CompilerOptions.None, null);
+        Verify(device, template, expected);
+        using (var pool = new EffectPool())
+        {
+            var pooled = Runtime.GetTemplate(device, code, CompilerOptions.None, pool);
+            Check(pooled.EffectPool == pool && Provider(pooled) == "d3dx9_31.dll", "Mixed native pools");
+        }
+        var create = Factory.GetMethod("CreateWith", Hidden);
+        foreach (string name in new[] { "d3dx9_31.dll", "d3dx9_42.dll" })
+        {
+            object native = null;
+            if (name == "d3dx9_42.dll")
+            {
+                if (!File.Exists(Path.Combine(Environment.SystemDirectory, name))) continue;
+                native = Factory.GetMethod("Bind", Hidden).Invoke(null, new object[] { false });
+            }
+            using (var fx = (Effect)create.Invoke(null, new object[] { device, code, CompilerOptions.None, null, native }))
+                Verify(device, fx, name);
+        }
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        try
+        {
+            using (Form window = new Form())
+            {
+                var pp = new PresentationParameters();
+                pp.DeviceWindowHandle = window.Handle;
+                pp.BackBufferWidth = pp.BackBufferHeight = 64;
+                pp.BackBufferFormat = SurfaceFormat.Color;
+                pp.IsFullScreen = false;
+                using (var device = new GraphicsDevice(GraphicsAdapter.DefaultAdapter, DeviceType.Hardware, window.Handle, pp))
+                    Test(device, args[0]);
+            }
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+}

@@ -159,3 +159,14 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Install v1.0.6 locally without launching Magicka. Verify the backup, installed files, saves and settings.
 - [x] Publish [v1.0.6](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.6) and verify both public downloads. The installer matched the tested local EXE byte for byte and its checksum matched the manifest.
 - [ ] Verify a live chapter transition and the affected spell effects in a campaign.
+
+## Equipment and shared effects in v1.0.7
+
+- [x] Trace the Battlefield load failure to the XNA effect copy constructor for an attached item.
+- [x] Compare the installed v1.0.6 with a candidate using the same models, pressure budgets and loading orders.
+- [x] Protect the common effect creation path without changing graphics settings or system DLLs.
+- [x] Test parameter independence, rendering, device and pool lifetimes, real equipment and chapter loading on copies.
+- [x] Verify the standalone installer, previous versions, recovery and exact rollback.
+- [x] Document the measured scope and remaining limitations in English.
+- [x] Verify the packaged runtime and the local installer checksum.
+- [ ] Verify a live save load and campaign transitions.

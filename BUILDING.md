@@ -31,7 +31,25 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 
 The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
 
-The suite accepts the published installers from v1.0.0 through v1.0.5 for [upgrade tests](#automated-co-op-checks).
+The suite accepts the published installers from v1.0.0 through v1.0.6 for [upgrade tests](#automated-co-op-checks).
+
+### Equipment and rendering tests
+
+[EffectFactory.cs](src/EffectFactory.cs) uses the [D3DXFX_LARGEADDRESSAWARE flag](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dxfx) on templates that have no effect pool. The flag on Magicka.exe alone did not protect the old effect constructor in the equipment test. The factory uses the x86 Windows system directory, preferring D3DX9_43 and then D3DX9_42. No native library ships in the installer. The Steam DirectX installer includes the August 2009 x86 package for D3DX9_42.
+
+The native interface uses the device pointer from XNA 3.1 and transfers each new effect to XNA's own GetManagedObject method for resource tracking. XNA stores the bytecode and options for recreation. Missing compatible libraries or incompatible binding metadata leave XNA in charge of creation. A shared EffectPool always stays with the original provider. This change does not cover every effect loaded from a content file.
+
+[EffectRendering.cs](tests/EffectRendering.cs) loads 17 Battlefield equipment models with eight independent content managers. It checks all 136 effects, resets the device, unloads one owner and then checks the remaining owners. It also draws a test shader, reads back colors before and after reset, checks independent clone lifetimes and verifies which module owns each native effect. The test covers the installed providers and simulates the missing-provider path without removing Windows components.
+
+A separate x86 test loaded the Battlefield scene model and character assets before retaining eight sets of equipment. It reserved uncommitted virtual ranges inside the test process. The budget describes the address range left for new reservations below 2 GiB. Existing heap capacity remained available. The game dump does not establish a corresponding budget.
+
+| Budget | Order | v1.0.6 | Packaged v1.0.7 |
+| --- | --- | --- | --- |
+| 128 MiB | Forward | 136 of 136 | 136 of 136 |
+| 4 MiB | Forward | 60 of 136 | 136 of 136 |
+| 4 MiB | Reverse | 62 of 136 | 136 of 136 |
+
+The control failed with an access violation inside the XNA effect copy constructor. The campaign dump showed an allocation failure at the same call site. This comparison supports the mitigation without establishing the exact cause of the live failure. For live verification, load chapter 5 from the menu, check equipment textures and lighting, then change scenes. Repeat with another player if possible.
 
 ### Chapter cache tests
 
@@ -86,6 +104,7 @@ The GUI suite injects a substitute for the Windows shell call. It checks the exa
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.3\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.4\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.5\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.6\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

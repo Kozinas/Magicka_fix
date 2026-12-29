@@ -24,7 +24,7 @@ try {
 if ((Get-FileHash -LiteralPath $cecil).Hash -ne '71C8B01208AB37A5164F5BACD69054899DB9FC00F2DA87DBD07DC1EE40FC06A8') {
     throw 'Unexpected Mono.Cecil binary.'
 }
-& "$PSScriptRoot\Patch.ps1" Build -CecilPath $cecil
+$runtime = & "$PSScriptRoot\Patch.ps1" Build -CecilPath $cecil
 if ($LASTEXITCODE) { throw 'Runtime build failed.' }
 
 # Original setup artwork, independent of the game icon.
@@ -61,7 +61,9 @@ try {
 } finally { $writer.Dispose() }
 
 $compiler = "$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe"
-$runtime = "$PSScriptRoot\.local\bin-v5\MagickaFix.dll"
+if ($runtime -isnot [string] -or -not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
+    throw 'Missing runtime output from Patch.ps1.'
+}
 $output = Join-Path $release 'MagickaFix-Setup.exe'
 $resources = @("/resource:$cecil,Mono.Cecil.dll", "/resource:$runtime,MagickaFix.dll",
     "/resource:$PSScriptRoot\LICENSE,LICENSE",

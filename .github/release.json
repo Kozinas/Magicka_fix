@@ -1,13 +1,15 @@
 {
-  "tag": "v1.0.6",
-  "sha256": "6966116bd2bee0cd2a3ddc8820dc4638990520d11726effc7c8cef32df14a867",
+  "tag": "v1.0.7",
+  "sha256": "0dc36a13552a314068f3bc4b9a6c5e7586636fcf1a97812d92ab076f2eb15766",
   "notes": [
-    "### Chapter loading and spell effects in v1.0.6",
+    "### Equipment and model effects in v1.0.7",
     "",
-    "- Open v1.0.6 and choose **Update patch** for any previous version from v1.0.0 through v1.0.5. Setup preserves your previous backup.",
-    "- Creates radial blur effects through the game's existing on-demand path instead of preparing 16 copies at every chapter start. The first use may take a little longer.",
-    "- Frees idle radial blur buffers and clears 15 old spell and entity pools before the game's existing collection step. Graphics settings, effect quality and the 4 GB flag stay unchanged.",
+    "- Open v1.0.7 and choose **Update patch** for any version from v1.0.0 through v1.0.6. Setup keeps the previous backup.",
+    "- Uses address-aware DirectX 9 templates for model effects without a shared pool. This targets crashes in the XNA effect copy constructor, including equipment loaded at the start of Battlefield.",
+    "- Automatically uses the system copy of d3dx9_43.dll or d3dx9_42.dll when available. Pooled effects stay with XNA. No system DLLs, graphics settings or save files are changed.",
     "",
-    "Tests on copies covered first use, reuse, simultaneous effects, buffer disposal and release of idle pools. A separate XNA run exercised 40 cycles with 32 simultaneous effects each. Live campaign and co-op transitions still need verification. Other DirectX and allocation failures remain possible."
+    "In a separate 32-bit loading test with restricted address space, v1.0.6 loaded 60 or 62 of 136 item models before failing. The packaged update loaded all 136 in both orders. The stress test produced an access violation on v1.0.6, while the original game reported a memory allocation error in the same constructor.",
+    "",
+    "Without a compatible system library, the original XNA path remains available and this mitigation is inactive. Real campaign and co-op testing is still needed. Other allocation and device failures remain possible."
   ]
 }

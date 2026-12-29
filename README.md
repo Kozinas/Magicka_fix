@@ -1,12 +1,12 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.6 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.6/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.6) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.6/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.7 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.7/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.7) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.7/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**Did Steam restore your game files?** Open v1.0.6. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
+**Did Steam restore your game files?** Open v1.0.7. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
 
-**Already patched?** For v1.0.0 through v1.0.5, open v1.0.6 and choose **Update patch** for the [chapter loading fix](#chapter-loading-in-v106). Setup keeps your previous backup.
+**Already patched?** For v1.0.0 through v1.0.6, open v1.0.7 and choose **Update patch** for the [model effect fix](#equipment-and-model-effects-in-v107). Setup keeps your previous backup.
 
 ## Install in three steps
 
@@ -49,6 +49,14 @@ After Steam verifies the game, open the latest installer. Setup recognizes the s
 
 If you see **File verification failed**, choose **Copy details** to identify the file. A new Steam build, an unrelated modification or a damaged backup still requires investigation. Keep your backup and avoid copying an older executable over a new build.
 
+## Equipment and model effects in v1.0.7
+
+This update targets a crash during the loading of a saved campaign at the start of Battlefield. The game failed while creating a graphics effect for a character's equipment. The change applies to the same model effect constructors across all levels.
+
+For model effects without a shared pool, the patch uses the system copy of `d3dx9_43.dll` or `d3dx9_42.dll` to create a template that can handle addresses above 2 GiB. The game still chooses the shader and each model has independent parameters. Pooled effects stay on the original XNA path. If neither library is available, XNA handles all effects as before. The installer leaves Windows DLLs alone.
+
+The [equipment tests](BUILDING.md#equipment-and-rendering-tests) passed on the packaged update. A real save load and a co-op session are still needed to confirm the result in play.
+
 ## Chapter loading in v1.0.6
 
 Magicka used to create 16 radial blur effects at the start of a chapter. A crash dump showed that Magicka ran out of memory while creating one of these effects. The patch uses the game's existing on-demand constructor and reuses returned effects. A spell that needs blur may take slightly longer on first use.
@@ -71,7 +79,7 @@ Version 1.0.4 releases stale references to effects and buffers from unloaded mod
 
 In a separate XNA test, the Highlands ruins and village left 569 tracked objects after six cycles on v1.0.3 and zero on v1.0.4. The packaged update completed 40 load and unload cycles under address pressure. A separate test with all effects still in use could still reproduce the DirectX 9 crash. A long campaign needs [live testing](BUILDING.md#chapter-3-model-cleanup).
 
-## What v1.0.6 includes
+## What v1.0.7 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -80,6 +88,7 @@ In a separate XNA test, the Highlands ruins and village left 569 tracked objects
 - **Closes sockets after a failed stream setup.** If the peer disconnects during setup, GameSparks now releases that attempt's socket before notifying the error handler. The handler can open a replacement connection without the old cleanup closing it. The patch leaves established connections and certificate checks unchanged.
 - **Enables Large Address Aware (LAA)** in `Magicka.exe`. This lets the 32-bit game address up to 4 GiB of virtual memory on 64-bit Windows. Individual allocations can still fail.
 - **Loads robes on demand in single-player and co-op.** The default wizard loads first. The first request for another robe may cause a brief pause.
+- **Uses address-aware templates for unpooled model effects** when a compatible DirectX 9 library is available.
 - **Creates radial blur effects on demand** and releases idle chapter resources before the existing collection step.
 - **Reduces peak memory use during level loading** by releasing temporary static geometry effects once their materials are copied.
 - **Releases stale XNA references** to levels, character models, effects and mesh buffers after the last owner unloads them.
@@ -88,7 +97,7 @@ In a separate XNA test, the Highlands ruins and village left 569 tracked objects
 
 The installer also places `MagickaFix.dll` next to `Magicka.exe`. Keep it there until you restore the original files. The patch leaves saves, graphics settings, DirectX, Steam API files and launch options alone.
 
-The patch leaves online features enabled. It does not change system TCP settings or guarantee that an unavailable service will connect. Graphics device loss and a separate D3DX9 access violation remain unresolved. Compatibility with other patches that edit the same files has not been established.
+The patch leaves online features enabled. It does not change system TCP settings or guarantee that an unavailable service will connect. Graphics device loss, allocation failures and crashes in other D3DX9 paths remain possible. Compatibility with other patches that edit the same files has not been established.
 
 ## Display options
 
@@ -102,7 +111,7 @@ For a regular window at desktop resolution, add `-magicka-framed` to **Steam →
 
 The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.5 to v1.0.6. They verified the chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
+The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.6 to v1.0.7. They verified the effect factory, chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 
