@@ -8,7 +8,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace MagickaFix
 {
     // This is the game's local content pool. The renderer's global light
-    // and material pool has a different identity and stays with XNA.
+    // and material pool has a different identity managed by RendererEffects.
     internal sealed class ContentEffects
     {
         static readonly string[] Names = {

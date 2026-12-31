@@ -74,18 +74,31 @@ namespace MagickaFix.Build
             return type.Methods.Single(m => m.Name == name);
         }
 
+        // All direct XNA bytecode constructors in the supported renderer. The
+        // post-processing base also serves the two screen transitions.
+        static readonly string[] RendererConstructors = {
+            "RenderDeferredEffect", "SkinnedModelDeferredEffect", "SkinnedModelDeferredNormalMappedEffect",
+            "RenderDeferredLiquidEffect", "LavaEffect", "AdditiveEffect", "GUIBasicEffect",
+            "PostProcessingEffect", "SpotLightEffect", "PointLightEffect", "BatchedPointLightEffect",
+            "HardwareInstancedProjectionEffect", "ProjectionEffect", "ParticleEffect", "DummyEffect"
+        };
+
         private static void CacheEffect(TypeDefinition type, MethodReference factory)
         {
             const string xna = "Microsoft.Xna.Framework.Graphics.";
-            var ctor = type.Methods.Single(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 2 &&
-                m.Parameters[1].ParameterType.FullName == xna + "EffectPool");
+            int args = type.Name == "PostProcessingEffect" ? 3 : 2;
+            var ctor = type.Methods.Single(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == args &&
+                m.Parameters[args - 1].ParameterType.FullName == xna + "EffectPool");
             var body = ctor.Body;
             var code = body.Instructions;
             var call = code.Single(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference &&
                 ((MethodReference)i.Operand).Name == ".ctor" &&
                 ((MethodReference)i.Operand).DeclaringType.FullName == xna + "Effect");
             var original = (MethodReference)call.Operand;
-            Require(code[0].OpCode == OpCodes.Ldarg_0 && code[1].OpCode == OpCodes.Ldarg_1 &&
+            // GUIBasicEffect initializes its transform before the base call.
+            var device = code.Single(i => i.OpCode == OpCodes.Ldarg_1 && i.Previous != null &&
+                i.Previous.OpCode == OpCodes.Ldarg_0 && i.Offset < call.Offset);
+            Require(ctor.Parameters[0].ParameterType.FullName == xna + "GraphicsDevice" &&
                 original.Parameters.Select(p => p.ParameterType.FullName).SequenceEqual(
                     factory.Parameters.Select(p => p.ParameterType.FullName)), "Unexpected effect constructor.");
 
@@ -96,9 +109,43 @@ namespace MagickaFix.Build
             copy.Parameters.Add(new ParameterDefinition(original.Parameters[0].ParameterType));
             copy.Parameters.Add(new ParameterDefinition(original.DeclaringType));
             var il = body.GetILProcessor();
-            il.InsertAfter(code[1], il.Create(OpCodes.Dup));
+            il.InsertAfter(device, il.Create(OpCodes.Dup));
             call.Operand = factory;
             il.InsertAfter(call, il.Create(OpCodes.Call, copy));
+        }
+
+        static void PrepareRenderer(ModuleDefinition mod, TypeDefinition runtime)
+        {
+            var init = Method(mod.GetType("PolygonHead.RenderManager"), "Initialize");
+            var il = init.Body.GetILProcessor();
+            var pool = init.Body.Instructions.Single(i => i.OpCode == OpCodes.Newobj &&
+                ((MethodReference)i.Operand).DeclaringType.FullName == "Microsoft.Xna.Framework.Graphics.EffectPool");
+            Require(pool.Next.OpCode == OpCodes.Stloc_1 && init.Parameters.Count == 1 &&
+                init.Parameters[0].ParameterType.FullName == "Microsoft.Xna.Framework.Graphics.GraphicsDevice",
+                "Unexpected global renderer pool.");
+            var start = pool.Next.Next;
+            il.InsertBefore(start, il.Create(OpCodes.Ldarg_1));
+            il.InsertBefore(start, il.Create(OpCodes.Ldloc_1));
+            il.InsertBefore(start, il.Create(OpCodes.Call, mod.ImportReference(Method(runtime, "PrepareRenderer"))));
+        }
+
+        internal static bool HasRendererEffects(string file)
+        {
+            using (var mod = ModuleDefinition.ReadModule(file))
+            {
+                var init = Method(mod.GetType("PolygonHead.RenderManager"), "Initialize");
+                if (init.Body.Instructions.Count(i => Calls(i, "MagickaFix.Runtime", "PrepareRenderer")) != 1)
+                    return false;
+                foreach (string name in RendererConstructors)
+                {
+                    var type = mod.GetType("PolygonHead.Effects." + name);
+                    if (type == null || type.Methods.Where(m => m.IsConstructor && m.HasBody)
+                        .SelectMany(m => m.Body.Instructions).Count(i => Calls(i, "MagickaFix.Runtime", "GetTemplate") &&
+                            i.Next != null && Calls(i.Next, "Microsoft.Xna.Framework.Graphics.Effect", ".ctor") &&
+                            ((MethodReference)i.Next.Operand).Parameters.Count == 2) != 1) return false;
+                }
+                return true;
+            }
         }
 
         private static void DeferAvatars(ModuleDefinition mod, TypeDefinition runtime)
@@ -868,8 +915,8 @@ namespace MagickaFix.Build
                             {
                                 StreamGeometry(mod);
                                 ResetLocalDummy(mod, runtime);
-                                foreach (string effect in new[] { "RenderDeferredEffect",
-                                    "SkinnedModelDeferredEffect", "SkinnedModelDeferredNormalMappedEffect" })
+                                PrepareRenderer(mod, runtime);
+                                foreach (string effect in RendererConstructors)
                                     CacheEffect(mod.GetType("PolygonHead.Effects." + effect), factory);
                             }
                         }
@@ -885,7 +932,10 @@ namespace MagickaFix.Build
                         Require(HasModelCleanup(path), "Model cleanup verification failed.");
                     }
                     if (name == Render)
+                    {
                         Require(HasGeometryCleanup(path), "Level geometry verification failed.");
+                        Require(HasRendererEffects(path), "Renderer effect verification failed.");
+                    }
                     if (name == Transport)
                         Require(HasSocketCleanup(path), "Socket cleanup verification failed.");
                     using (var check = AssemblyDefinition.ReadAssembly(path))

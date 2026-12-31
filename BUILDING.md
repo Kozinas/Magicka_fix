@@ -31,11 +31,33 @@ For the legacy developer CLI, use `.\Patch.ps1 Status`, `.\Patch.ps1 Install` an
 
 The GUI suite starts with an executable that already has the 4 GB flag, installs the patch, then copies supported Steam files over the patched game while leaving the runtime and backup in place. The suite checks that closing setup changes nothing, the existing **Install patch** button repairs the installation, and **Restore** returns the stock executable. It checks the old backup separately. Other cases cover a missing or locked runtime, a partial restore and unknown changes to the executable or DLLs.
 
-The suite accepts the published installers from v1.0.0 through v1.0.7 for [upgrade tests](#automated-co-op-checks).
+The suite accepts the published installers from v1.0.0 through v1.0.8 for [upgrade tests](#automated-co-op-checks).
+
+### Water and renderer tests
+
+In v1.0.8 the Swamp loader reached the XNA bytecode constructor through Level.ChangeScene, GameScene.LoadLevel, LevelModel, Liquid.Read and RenderDeferredLiquidEffect. XNA raised 0x8007000E in CreateEffectFromCode. The dump matched the final visual effect ID, effect type and 64-byte transform of sw_s2. The loader creates independent water effects while the renderer also uses a separate shared water effect.
+
+[Rewrite.cs](src/Rewrite.cs) redirects the remaining 12 direct renderer bytecode constructors. This includes the post-processing base used by transitions and the GUI constructor that initializes its transform before the XNA call. The installer checks all 15 PolygonHead template calls and the pool registration in RenderManager.Initialize. XNAnimation retains its separate template hook.
+
+[RendererEffects.cs](src/RendererEffects.cs) prepares 24 embedded renderer variants and the character shader for the global pool before the game creates its first lighting source. The native pool and all of its effects belong to the same D3DX library. The XNA pool retains its managed identity. Failed group validation releases staged resources and keeps the group on XNA. Transitions and other calls with a null pool use independent copies without joining a global pool. Templates are released on pool or device disposal. The content camera group remains separate.
+
+[EffectRendering.cs](tests/EffectRendering.cs) calls the real renderer initialization method, compares parameter names, technique names and camera matrices for 23 effect types with an XNA reference pool, and checks device reset, partial group fallback and isolation. [Scenes.cs](tests/Scenes.cs) loads the eight Swamp models, including eleven water surfaces. It draws the two surfaces in sw_s2 to a 64 by 64 target using the game materials, geometry and draw method. Both the Default and Depth techniques matched the XNA reference pixel for pixel with the global and independent water effects. Two additional local builds simulated loss of D3DX9_43 and loss of both newer libraries. Both passed the graphics and scene tests without changing Windows.
+
+A separate x86 Large Address Aware test process reserved uncommitted ranges below 2 GiB. Each test used a fresh device and kept all copies alive through the loop. Existing heap space remained available.
+
+| Budget for new low address reservations | Water on v1.0.8 | Water on packaged v1.0.9 | Mixed effects on packaged v1.0.9 |
+| --- | --- | --- | --- |
+| Unrestricted | 160 of 160 | 160 of 160 | 464 of 464 |
+| 4 MiB | 69, then 0x8007000E | 160 of 160 | 464 of 464 |
+| 0 MiB | 20, then 0x8007000E | 160 of 160 | 464 of 464 |
+
+The mixed test repeated 29 construction paths 16 times, including lighting, lava, particles, UI and transitions. These budgets measure sensitivity to address availability. The game dump lacks a full address map. The tests do not recreate a full game session or establish that every graphics allocation will succeed.
+
+For live testing, load the first Swamp checkpoint, transition into the second scene and check the water, reflections, freezing and camera. Repeat after switching windows and with a second player. Check lava, shadows, lighting and menus in other chapters.
 
 ### Shared shader tests
 
-[ContentEffects.cs](src/ContentEffects.cs) prepares one pool per graphics device for 25 content assets and the local XNAnimation character shader. The catalog includes the renderer's camera source, mist and the 23 direct Effect subclasses. [Rewrite.cs](src/Rewrite.cs) checks every shader load against that catalog and redirects the local camera source on device reset. The global lighting pool keeps its original provider.
+[ContentEffects.cs](src/ContentEffects.cs) prepares one pool per graphics device for 25 content assets and the local XNAnimation character shader. The catalog includes the renderer's camera source, mist and the 23 direct Effect subclasses. [Rewrite.cs](src/Rewrite.cs) checks every shader load against that catalog and redirects the local camera source on device reset. The global lighting pool uses the original provider through v1.0.8. Version 1.0.9 handles that pool separately.
 
 The factory creates the new native pool and its effects in the same D3DX module. It preserves the XNA pool identity for managed lookups. A temporary content manager reads the original bytecode and releases the temporary XNA objects. A missing asset or a mismatched catalog during group preparation discards the partial group. The original loader then handles requests for the device. Missing game assets can still cause normal game loading errors.
 
@@ -125,6 +147,7 @@ The GUI suite injects a substitute for the Windows shell call. It checks the exa
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.5\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.6\MagickaFix-Setup.exe
 .\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.7\MagickaFix-Setup.exe
+.\tests\Test-Setup.ps1 -PreviousSetup .\.local\previous\v1.0.8\MagickaFix-Setup.exe
 ```
 
 ### Live co-op checks

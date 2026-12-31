@@ -1,16 +1,16 @@
 {
-  "tag": "v1.0.8",
-  "sha256": "9554158b3b8b1f314e1e29d04ca769f44f44ce0dc62a81dc00277d8295b652db",
+  "tag": "v1.0.9",
+  "sha256": "04a327619cd05c659143a45393bce70a133ae68264b45ec45450e218233f7b0a",
   "notes": [
-    "### Chapter startup and shared effects in v1.0.8",
+    "### Water and renderer effects in v1.0.9",
     "",
-    "- Open v1.0.8 and choose **Update patch** for any version from v1.0.0 through v1.0.7. Setup keeps the previous backup.",
-    "- Targets crashes while preparing NPC invisibility and creating health bars during cutscenes. The change applies across chapters.",
-    "- Keeps camera updates, character models and 25 content shaders together using an address-aware DirectX 9 pool. No system files, graphics settings or saves are replaced.",
-    "- Uses the installed d3dx9_43.dll or d3dx9_42.dll. If neither is available or the shader set fails validation, the group stays on XNA's original path and the new protection is inactive.",
+    "- If you have v1.0.0 through v1.0.8, open this installer and choose **Update patch**. Your previous backup stays in place.",
+    "- Targets the water shader failure during the first transition in chapter 9 (Swamp). The same change applies to water throughout the game.",
+    "- Covers the remaining embedded renderer effects, including lava, lighting, particles, menus and transitions. Shader code, graphics settings and save data stay unchanged.",
+    "- The renderer prepares shared effects together at startup. It uses the Windows copy of d3dx9_43.dll or d3dx9_42.dll. If neither is available or the group fails validation, the affected group stays on XNA and address-related crashes remain possible.",
     "",
-    "With limited low address space, v1.0.7 failed after 81 invisibility copies or 49 interface copies in separate tests. The packaged update completed 768 and 192 respectively. Camera updates, clone independence, reset and rollback passed on copies.",
+    "All eight Swamp models loaded on copies. The two water surfaces in the second scene matched the reference color and depth output. Under two synthetic memory limits v1.0.8 stopped after 69 and 20 water effects. Version 1.0.9 completed all 160 in both runs.",
     "",
-    "Live campaign and co-op verification is still pending. Other causes of allocation failures, device loss and crashes remain possible."
+    "The live campaign transition and co-op still need verification. Other causes of crashes remain possible."
   ]
 }

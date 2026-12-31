@@ -184,3 +184,16 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Install v1.0.8 locally without starting Magicka. Verify the original backup, installed files, settings, saves and DirectX libraries.
 - [x] Publish [v1.0.8](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.8) and verify both public downloads. The EXE matched the tested local installer byte for byte and the checksum matched the release manifest.
 - [ ] Verify chapter 7 startup, health bars, invisible characters and camera motion in a live game.
+
+## Swamp transitions and embedded shaders in v1.0.9
+
+- [x] Match the crash to the second Swamp scene and reproduce the water constructor failure on v1.0.8.
+- [x] Inventory the remaining direct XNA bytecode constructors and their effect pool callers.
+- [x] Route embedded shaders through compatible templates while preserving shared parameters and fallback.
+- [x] Verify scene loads, water rendering, parameter isolation, pool sharing, device reset and cleanup on copies.
+- [x] Check address pressure and missing DirectX providers using isolated processes.
+- [x] Verify the packaged installer, upgrades from v1.0.0 through v1.0.8, Steam recovery and exact rollback.
+- [x] Document scope, results and limitations in English.
+- [x] Install the tested build without starting Magicka and check the protected files.
+- [ ] Publish v1.0.9 and verify both public downloads.
+- [ ] Verify a real Swamp transition in single player and co-op.

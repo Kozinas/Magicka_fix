@@ -223,6 +223,108 @@ class EffectRendering
         }
     }
 
+    static Effect Renderer(GraphicsDevice device, string expected)
+    {
+        const BindingFlags instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var assembly = Assembly.LoadFrom(Path.GetFullPath("PolygonHead.dll"));
+        var renderer = assembly.GetType("PolygonHead.RenderManager", true);
+        object manager = renderer.GetProperty("Instance").GetValue(null, null);
+        renderer.GetMethod("Initialize", instance).Invoke(manager, new object[] { device });
+        var field = renderer.GetField("mGlobalDummy", instance);
+        var camera = (Effect)field.GetValue(manager);
+        var pool = camera.EffectPool;
+        Check(pool != null && Provider(camera) == expected, "Renderer pool unavailable");
+
+        int checkedTypes = 0;
+        using (var reference = new EffectPool())
+        using (var original = NewEffect(camera.GetType(), device, reference))
+        foreach (Type t in assembly.GetTypes())
+        {
+            if (t.Namespace != "PolygonHead.Effects" || !typeof(Effect).IsAssignableFrom(t) || t.IsAbstract)
+                continue;
+            var ctor = t.GetConstructor(instance, null, new[] { typeof(GraphicsDevice), typeof(EffectPool) }, null);
+            if (ctor == null) continue;
+            using (Effect fx = NewEffect(t, device, pool))
+            using (Effect baseline = NewEffect(t, device, reference))
+            {
+                Check(Provider(fx) == expected && fx.EffectPool == pool && fx.Techniques.Count > 0,
+                    "Wrong provider or pool for " + t.Name);
+                Check(Provider(baseline) == "d3dx9_31.dll" &&
+                    fx.Parameters.Count == baseline.Parameters.Count &&
+                    fx.Techniques.Count == baseline.Techniques.Count, "Changed layout for " + t.Name);
+                foreach (EffectTechnique technique in baseline.Techniques)
+                    Check(fx.Techniques[technique.Name] != null, "Missing technique in " + t.Name);
+                foreach (EffectParameter parameter in baseline.Parameters)
+                    Check(fx.Parameters[parameter.Name] != null, "Missing parameter in " + t.Name);
+                foreach (string name in new[] { "View", "Projection", "ViewProjection", "InverseViewProjection" })
+                {
+                    if (baseline.Parameters[name] == null) continue;
+                    Matrix value = Matrix.CreateTranslation(2, checkedTypes + 1, 7);
+                    camera.Parameters[name].SetValue(value);
+                    original.Parameters[name].SetValue(value);
+                    Check(fx.Parameters[name].GetValueMatrix() == baseline.Parameters[name].GetValueMatrix(),
+                        "Changed shared " + name + " on " + t.Name);
+                }
+                checkedTypes++;
+            }
+        }
+        Check(checkedTypes == 23, "Unexpected renderer constructor count " + checkedTypes);
+
+        var water = assembly.GetType("PolygonHead.Effects.RenderDeferredLiquidEffect", true);
+        var lava = assembly.GetType("PolygonHead.Effects.LavaEffect", true);
+        var code = (byte[])assembly.GetType(water.FullName + "Code", true).GetField("CODE").GetValue(null);
+        var source = Runtime.GetTemplate(device, code, CompilerOptions.NotCloneable, pool);
+        using (var a = NewEffect(water, device, pool))
+        using (var b = NewEffect(lava, device, pool))
+        using (var local = NewEffect(water, device, null))
+        using (var second = NewEffect(water, device, null))
+        using (var skin = NewEffect(Type.GetType("XNAnimation.Effects.SkinnedModelBasicEffect, XNAnimation", true),
+                                     device, pool))
+        {
+            Check(local.EffectPool == null && Provider(local) == expected &&
+                skin.EffectPool == pool && Provider(skin) == expected, "Wrong water or character pool");
+            var saved = Matrix.CreateTranslation(10, 8, 9);
+            local.Parameters["World"].SetValue(saved);
+            second.Parameters["World"].SetValue(Matrix.Identity);
+            local.Parameters["View"].SetValue(saved);
+            Camera(camera, a, b, 4);
+            Check(local.Parameters["World"].GetValueMatrix() == saved &&
+                local.Parameters["View"].GetValueMatrix() == saved, "Shared local water parameters");
+            device.Reset();
+            var replacement = (Effect)field.GetValue(manager);
+            Check(replacement != camera && replacement.EffectPool == pool &&
+                Provider(replacement) == expected, "Global camera reset failed");
+            Camera(replacement, a, b, 5);
+        }
+
+        // A partial catalog must never split a renderer across providers.
+        var group = typeof(Runtime).Assembly.GetType("MagickaFix.RendererEffects");
+        var names = (string[])group.GetField("Names", Hidden).GetValue(null);
+        var last = names[names.Length - 1];
+        using (var incomplete = new EffectPool())
+        {
+            try
+            {
+                names[names.Length - 1] = "Unavailable";
+                Runtime.PrepareRenderer(device, incomplete);
+            }
+            finally { names[names.Length - 1] = last; }
+            using (var fallback = NewEffect(water, device, incomplete))
+                Check(Provider(fallback) == "d3dx9_31.dll" && fallback.EffectPool == incomplete,
+                    "Incomplete global pool published");
+        }
+        Effect other;
+        using (var another = new EffectPool())
+        {
+            Runtime.PrepareRenderer(device, another);
+            other = Runtime.GetTemplate(device, code, CompilerOptions.NotCloneable, another);
+            Check(other != source && Provider(other) == expected, "Reused the wrong template");
+        }
+        Check(other.IsDisposed && !source.IsDisposed, "Global pool disposal affected another group");
+        Console.WriteLine("Renderer constructors, global camera reset, independent water, fallback and disposal OK");
+        return source;
+    }
+
     static void CheckFallback(GraphicsDevice device, string root)
     {
         // Force an incomplete catalog on a fresh device. A failed preflight
@@ -244,7 +346,7 @@ class EffectRendering
         Console.WriteLine("All-or-nothing fallback OK");
     }
 
-    static Effect Test(GraphicsDevice device, string game)
+    static Effect Test(GraphicsDevice device, string game, out Effect renderer)
     {
         const string source = @"
 float4 Tint;
@@ -280,6 +382,7 @@ technique Main { pass P { VertexShader = compile vs_2_0 VS(); PixelShader = comp
             using (var fx = (Effect)create.Invoke(null, new object[] { device, code, CompilerOptions.None, null, native }))
                 Verify(device, fx, name);
         }
+        renderer = Renderer(device, expected);
         return ShaderCopies(device, game, expected);
     }
 
@@ -295,9 +398,10 @@ technique Main { pass P { VertexShader = compile vs_2_0 VS(); PixelShader = comp
                 pp.BackBufferWidth = pp.BackBufferHeight = 64;
                 pp.BackBufferFormat = SurfaceFormat.Color;
                 pp.IsFullScreen = false;
-                Effect camera;
+                Effect camera, renderer;
                 using (var device = new GraphicsDevice(GraphicsAdapter.DefaultAdapter, DeviceType.Hardware, window.Handle, pp))
-                    camera = Test(device, args[0]);
+                    camera = Test(device, args[0], out renderer);
+                Check(renderer.IsDisposed, "Renderer retained after device disposal");
                 Check(camera.IsDisposed, "Camera retained after device disposal");
                 using (var device = new GraphicsDevice(GraphicsAdapter.DefaultAdapter, DeviceType.Hardware, window.Handle, pp))
                     CheckFallback(device, args[0]);

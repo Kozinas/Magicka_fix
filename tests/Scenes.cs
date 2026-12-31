@@ -145,6 +145,85 @@ class Scenes : IServiceProvider
         Assert(tracked.Count == 0, "Disposed test resource retained");
     }
 
+    static Color[] DrawWater(GraphicsDevice device, object data, Effect water, string technique)
+    {
+        using (var target = new RenderTarget2D(device, 64, 64, 1, SurfaceFormat.Color))
+        {
+            device.SetRenderTarget(0, target);
+            device.Clear(Color.Magenta);
+            device.RenderState.CullMode = CullMode.None;
+            device.RenderState.DepthBufferEnable = false;
+            device.VertexDeclaration = (VertexDeclaration)Member(data, "mVertexDeclaration");
+            device.Vertices[0].SetSource((VertexBuffer)Member(data, "mVertices"), 0, (int)Member(data, "mVertexStride"));
+            device.Indices = (IndexBuffer)Member(data, "mIndices");
+            var eye = new Vector3(0, 200, 0);
+            var view = Matrix.CreateLookAt(eye, Vector3.Zero, Vector3.Forward);
+            var projection = Matrix.CreateOrthographic(300, 300, 1, 400);
+            water.Parameters["World"].SetValue(Matrix.Identity);
+            water.Parameters["View"].SetValue(view);
+            water.Parameters["Projection"].SetValue(projection);
+            water.Parameters["ViewProjection"].SetValue(view * projection);
+            water.Parameters["CameraPosition"].SetValue(eye);
+            water.CurrentTechnique = water.Techniques[technique];
+            water.Begin();
+            foreach (EffectPass pass in water.CurrentTechnique.Passes)
+            {
+                pass.Begin();
+                data.GetType().GetMethod("Draw", All).Invoke(data, new object[] { water, null });
+                pass.End();
+            }
+            water.End();
+            device.SetRenderTarget(0, (RenderTarget2D)null);
+            device.Vertices[0].SetSource(null, 0, 0);
+            device.Indices = null;
+            var pixels = new Color[64 * 64];
+            target.GetTexture().GetData<Color>(pixels);
+            return pixels;
+        }
+    }
+
+    static void Swamp(GraphicsDevice device, ContentManager owner, MethodInfo reset, string root, EffectPool pool)
+    {
+        var type = Type.GetType("PolygonHead.Effects.RenderDeferredLiquidEffect, PolygonHead", true);
+        int surfaces = 0, rendered = 0;
+        using (var legacy = new EffectPool())
+        using (var reference = (Effect)Activator.CreateInstance(type, new object[] { device, legacy }))
+        using (var global = (Effect)Activator.CreateInstance(type, new object[] { device, pool }))
+        using (var local = (Effect)Activator.CreateInstance(type, new object[] { device, null }))
+        foreach (string name in new[] { "1", "2", "2S", "3", "4", "5", "6", "7BF" })
+        {
+            reset.Invoke(null, null);
+            object level = owner.Load<object>(Path.Combine(root, @"Levels\Swamp\sw_s" + name));
+            var liquids = (Array)Member(level, "mWaters");
+            foreach (object liquid in liquids)
+            {
+                Assert(liquid.GetType().Name == "Water", "Unexpected Swamp liquid");
+                surfaces++;
+                if (name != "2") continue;
+                rendered++;
+                object data = ((Array)Member(liquid, "mRenderData")).GetValue(0);
+                foreach (string technique in new[] { "Default", "Depth" })
+                {
+                    Color[] expected = DrawWater(device, data, reference, technique);
+                    Color[] actual = DrawWater(device, data, global, technique);
+                    Color[] independent = DrawWater(device, data, local, technique);
+                    int drawn = 0;
+                    for (int i = 0; i < actual.Length; i++)
+                    {
+                        if (expected[i] != Color.Magenta) drawn++;
+                        Assert(expected[i] == actual[i] && actual[i] == independent[i],
+                            "Water pixels changed in " + technique);
+                    }
+                    Console.WriteLine("Water {0} matched on {1} pixels", technique, drawn);
+                    Assert(drawn != 0, "Empty water render");
+                }
+            }
+            owner.Unload();
+        }
+        Assert(surfaces == 11 && rendered == 2, "Unexpected water surface count");
+        Console.WriteLine("All eight Swamp models and eleven water surfaces loaded");
+    }
+
     void Test(GraphicsDevice device, string gamePath)
     {
         manager = (GraphicsDeviceManager)Blank(typeof(GraphicsDeviceManager));
@@ -160,6 +239,7 @@ class Scenes : IServiceProvider
         string root = Path.Combine(gamePath, "content");
         using (EffectPool pool = new EffectPool())
         {
+            MagickaFix.Runtime.PrepareRenderer(device, pool);
             FieldInfo dummy = render.GetField("mGlobalDummy", All);
             using (Effect global = (Effect)Activator.CreateInstance(dummy.FieldType, All,
                 null, new object[] { device, pool }, null))
@@ -189,6 +269,7 @@ class Scenes : IServiceProvider
                 var animation = Assembly.LoadFrom(Path.GetFullPath("XNAnimation.dll"))
                     .GetType("XNAnimation.Effects.SkinnedModelBasicEffect", true);
                 animation.GetField("DefaultEffectPool", All).SetValue(null, pool);
+                Swamp(device, first, reset, root, pool);
                 for (int i = 0; i < 4; i++)
                 {
                     var oldMeshes = Highlands(first, second, tracked, reset, root);

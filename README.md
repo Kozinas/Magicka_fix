@@ -1,12 +1,12 @@
 # Magicka Fix
 
-[**Download MagickaFix-Setup.exe v1.0.8 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.8/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.8) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.8/MagickaFix-Setup.exe.sha256)
+[**Download MagickaFix-Setup.exe v1.0.9 for Windows**](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.9/MagickaFix-Setup.exe) &nbsp; · &nbsp; [Release notes](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.9) &nbsp; · &nbsp; [SHA-256 checksum](https://github.com/Kozinas/Magicka_fix/releases/download/v1.0.9/MagickaFix-Setup.exe.sha256)
 
 An unofficial patch for **Magicka 1.10.4.2** on **64-bit Windows 10 and 11**, Steam build **4143032**. It reduces loading memory use, fixes two GameSparks connection problems and supports borderless windows at desktop resolution.
 
-**Did Steam restore your game files?** Open v1.0.8. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
+**Did Steam restore your game files?** Open v1.0.9. If **Game files** shows **Ready to reinstall**, select **Install patch**. Setup keeps your previous backup. You can skip **Restore** and leave the game folder as it is.
 
-**Already patched?** For v1.0.0 through v1.0.7, open v1.0.8 and choose **Update patch** for the [shared effect fix](#chapter-startup-and-shared-effects-in-v108). Setup keeps your previous backup.
+**Already patched?** For v1.0.0 through v1.0.8, open v1.0.9 and choose **Update patch** for the [water and renderer fixes](#water-and-renderer-effects-in-v109). Setup keeps your previous backup.
 
 ## Install in three steps
 
@@ -49,6 +49,14 @@ After Steam verifies the game, open the latest installer. Setup recognizes the s
 
 If you see **File verification failed**, choose **Copy details** to identify the file. A new Steam build, an unrelated modification or a damaged backup still requires investigation. Keep your backup and avoid copying an older executable over a new build.
 
+## Water and renderer effects in v1.0.9
+
+A crash during the first scene transition in chapter 9 (Swamp) occurred while the game created a water shader. Version 1.0.9 changes how the renderer creates water effects throughout the game. It also covers the remaining embedded shaders used for lava, lighting, particles, menus and screen transitions.
+
+The original shader code, resolution and graphics settings stay unchanged. The renderer prepares its shared effects together at startup, which can add some loading time. If neither compatible DirectX library is available, the affected effects use the older XNA provider and allocation failures can still occur.
+
+The [graphics tests](BUILDING.md#water-and-renderer-tests) loaded all eight Swamp models and compared both water surfaces in the second scene. Color and depth output matched the XNA reference. In a separate stress test v1.0.8 failed after 69 or 20 water effects, depending on available address space. The packaged update created all 160 in each run. These are synthetic workloads. The live transition and co-op still need testing.
+
 ## Chapter startup and shared effects in v1.0.8
 
 Two crashes occurred while loading characters and starting a cutscene. The first involved an NPC invisibility effect. The second occurred when the game prepared the health bars. This update covers the same loading paths across chapters.
@@ -89,7 +97,7 @@ Version 1.0.4 releases stale references to effects and buffers from unloaded mod
 
 In a separate XNA test, the Highlands ruins and village left 569 tracked objects after six cycles on v1.0.3 and zero on v1.0.4. The packaged update completed 40 load and unload cycles under address pressure. A separate test with all effects still in use could still reproduce the DirectX 9 crash. A long campaign needs [live testing](BUILDING.md#chapter-3-model-cleanup).
 
-## What v1.0.8 includes
+## What v1.0.9 includes
 
 - **Uses a borderless window at desktop resolution.** Turn off fullscreen in Magicka and match the game resolution to your display. Smaller windows keep their frame. See [display options](#display-options).
 - **Restores the taskbar icon.** The patch reads both icon sizes from the installed `Magicka.exe`. It gives the window a temporary taskbar identity during startup, then returns it to normal grouping. It leaves shortcuts, pinned applications and the system icon cache alone.
@@ -104,7 +112,7 @@ In a separate XNA test, the Highlands ruins and village left 569 tracked objects
 - **Reduces peak memory use during level loading** by releasing temporary static geometry effects once their materials are copied.
 - **Releases stale XNA references** to levels, character models, effects and mesh buffers after the last owner unloads them.
 - **Stops waiting for a disconnected session** when the client is disposed or replaced, or when Magicka exits. The patch also stops menu navigation from looping at the last page.
-- **Reuses XNA effect templates.** Four constructors in `PolygonHead.dll` and `XNAnimation.dll` use XNA 3.1 cloning. Each effect keeps its own parameters. The game still selects the shader variant. Templates are released when the graphics device or effect pool is disposed.
+- **Reuses XNA effect templates.** The renderer and character model constructors use XNA 3.1 cloning. Water, lighting and other global effects share camera values while independent effects keep their own parameters. The game still selects the shader variant. Templates are released when the graphics device or effect pool is disposed.
 
 The installer also places `MagickaFix.dll` next to `Magicka.exe`. Keep it there until you restore the original files. The patch leaves saves, graphics settings, DirectX, Steam API files and launch options alone.
 
@@ -122,7 +130,7 @@ For a regular window at desktop resolution, add `-magicka-framed` to **Steam →
 
 The patch accepts the original game files or an otherwise original installation with just the 4 GB flag enabled. It verifies all five game files by SHA-256. This patch is experimental. Longer sessions, repeated level changes and live co-op still need testing. See the [project checklist](PLAN.md) and the [build and test guide](BUILDING.md).
 
-The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.7 to v1.0.8. They verified the shared shaders, effect factory, chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
+The standalone installer was tested on game copies in a second Steam library. Tests simulated the Windows response to **Play on Steam** and checked that the window closes on success and stays open for retry on failure. The **Update patch** tests upgraded each published version from v1.0.0 through v1.0.8 to v1.0.9. They verified the renderer and shared shaders, effect factory, chapter cache, geometry, model cleanup and co-op changes, preserved the previous backup and restored all five original game files with matching checksums. Tests covered a fresh install through the graphical interface, repeated installation, recovery from an interrupted install, a locked file and a modified executable. Missing Windows components were simulated. Testing did not remove or reinstall the system runtimes.
 
 ### GameSparks
 

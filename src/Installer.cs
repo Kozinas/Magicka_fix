@@ -191,6 +191,7 @@ namespace MagickaFix.Build
                 !Rewrite.HasGeometryCleanup(After(Rewrite.Render)) ||
                 !Rewrite.HasChapterCleanup(After(Rewrite.Exe)) ||
                 !Rewrite.HasEffectFactory(After(Rewrite.Runtime)) ||
+                !Rewrite.HasRendererEffects(After(Rewrite.Render)) ||
                 !Rewrite.HasContentEffects(After(Rewrite.Exe), After(Rewrite.Render))) return InstallState.Earlier;
             return InstallState.Current;
         }
@@ -225,7 +226,7 @@ namespace MagickaFix.Build
                 return "Patch incomplete. Known files verified. Run Install to reapply or Restore to remove the patch.";
             if (state == InstallState.Earlier)
                 return "Verified an earlier patch. Run Install to update.";
-            return "Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Co-op hooks verified. Model cleanup verified. Geometry cleanup verified. Chapter caches verified. Effect factory verified. Shared shaders verified. Backup: " + Before("");
+            return "Memory and GameSparks fixes verified. Socket cleanup active. LAA enabled. Window and icon fixes installed. Co-op hooks verified. Model cleanup verified. Geometry cleanup verified. Chapter caches verified. Effect factory verified. Shared shaders verified. Water and renderer shaders verified. Backup: " + Before("");
         }
 
         static int Main(string[] args)

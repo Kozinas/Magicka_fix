@@ -187,6 +187,7 @@ internal static class SetupTests
             Rewrite.HasGeometryCleanup(Path.Combine(game, Rewrite.Render)) &&
             Rewrite.HasChapterCleanup(Path.Combine(game, Rewrite.Exe)) &&
             Rewrite.HasEffectFactory(Path.Combine(game, Rewrite.Runtime)) &&
+            Rewrite.HasRendererEffects(Path.Combine(game, Rewrite.Render)) &&
             Rewrite.HasContentEffects(Path.Combine(game, Rewrite.Exe), Path.Combine(game, Rewrite.Render)),
             "Upgraded installation lacks a runtime fix");
         Assert(File.ReadAllText(marker) != previous &&

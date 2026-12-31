@@ -7,7 +7,7 @@ namespace MagickaFix
 {
     public static class Runtime
     {
-        // Called only for static byte arrays in four game effect constructors.
+        // The supported game constructors use static shader byte arrays.
         // The template is never rendered or assigned game parameters.
         private sealed class Template
         {
@@ -41,10 +41,15 @@ namespace MagickaFix
             return ContentEffects.Find(device, pool, null);
         }
 
+        public static void PrepareRenderer(GraphicsDevice device, EffectPool pool)
+        {
+            RendererEffects.Register(device, pool);
+        }
+
         public static Effect GetTemplate(GraphicsDevice device, byte[] code,
                                          CompilerOptions options, EffectPool pool)
         {
-            Effect shared = ContentEffects.Find(device, pool, code);
+            Effect shared = RendererEffects.Find(device, pool, code) ?? ContentEffects.Find(device, pool, code);
             if (shared != null) return shared;
             lock (templates)
             {
