@@ -195,5 +195,5 @@ The GUI tests exercised the Steam launch button with a simulated shell response.
 - [x] Verify the packaged installer, upgrades from v1.0.0 through v1.0.8, Steam recovery and exact rollback.
 - [x] Document scope, results and limitations in English.
 - [x] Install the tested build without starting Magicka and check the protected files.
-- [ ] Publish v1.0.9 and verify both public downloads.
+- [x] Publish [v1.0.9](https://github.com/Kozinas/Magicka_fix/releases/tag/v1.0.9) and verify both public downloads. The EXE matched the local installer byte for byte and the checksum matched the manifest.
 - [ ] Verify a real Swamp transition in single player and co-op.
